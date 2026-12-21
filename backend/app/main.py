@@ -7,26 +7,54 @@ from typing import AsyncIterator
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 
+from app.api.roi import router as roi_router
 from app.core.config import get_settings
 from app.core.database import SessionLocal, init_db
 from app.core.logging import setup_logging
+from app.core.rate_limit import limiter
+from app.services.camera.stream_manager import StreamManager
 from app.services.seed import seed_initial_data
+from app.services.vision.detector import ParkingDetector
+from app.services.vision.roi_manager import ROIManager
 
 settings = get_settings()
 logger = setup_logging(settings.log_level)
-limiter = Limiter(key_func=get_remote_address, default_limits=["120/minute"])
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Manage application startup and shutdown lifecycle."""
     init_db()
     with SessionLocal() as db:
         seed_result = seed_initial_data(db)
+        roi_manager = ROIManager()
+        roi_manager.load_from_db(db)
+
+    detector = ParkingDetector(roi_manager=roi_manager)
+    stream_manager = StreamManager(
+        source_type=settings.camera_source_type,
+        source_url=settings.camera_source_url,
+        target_fps=settings.camera_stream_fps,
+    )
+    try:
+        stream_manager.start()
+    except Exception as exc:
+        logger.warning(
+            "Configured camera source failed at startup; falling back to demo",
+            extra={"source_type": settings.camera_source_type, "error": str(exc)},
+        )
+        stream_manager = StreamManager(
+            source_type="demo",
+            target_fps=settings.camera_stream_fps,
+        )
+        stream_manager.start()
+
+    app.state.roi_manager = roi_manager
+    app.state.detector = detector
+    app.state.stream_manager = stream_manager
 
     logger.info(
         "AI-PARK backend starting",
@@ -35,10 +63,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             "demo_mode": settings.demo_mode,
             "total_capacity": settings.total_capacity,
             "seed_result": seed_result,
+            "roi_version": roi_manager.version,
         },
     )
-    yield
-    logger.info("AI-PARK backend shutting down")
+    try:
+        yield
+    finally:
+        stream_manager.stop()
+        logger.info("AI-PARK backend shutting down")
 
 
 app = FastAPI(
@@ -51,6 +83,7 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.include_router(roi_router)
 
 app.add_middleware(
     CORSMiddleware,
