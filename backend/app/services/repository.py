@@ -118,12 +118,15 @@ def list_notifications(
     db: Session,
     *,
     unread_only: bool = False,
+    level: str | None = None,
     limit: int = 50,
 ) -> list[Notification]:
     """List notifications ordered newest first."""
     stmt = select(Notification).order_by(desc(Notification.created_at), desc(Notification.id))
     if unread_only:
         stmt = stmt.where(Notification.is_read.is_(False))
+    if level:
+        stmt = stmt.where(Notification.level == level)
     stmt = stmt.limit(limit)
     return list(db.scalars(stmt).all())
 

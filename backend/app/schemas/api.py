@@ -37,6 +37,7 @@ class DashboardStateOut(StrictSchema):
     camera_source_type: str
     camera_connected: bool
     demo_mode: bool
+    unread_notifications: int = Field(default=0, ge=0)
     timestamp: str
 
 

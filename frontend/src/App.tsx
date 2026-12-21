@@ -1,15 +1,21 @@
 import { AppShell } from "./components/layout/AppShell";
 import { ToastProvider } from "./components/ui";
-import { NotificationsView } from "./components/views/NotificationsView";
 import { SettingsView } from "./components/views/SettingsView";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
 
 export default function App() {
   return (
     <ToastProvider>
       <AppShell>
-        {({ activeTab, telemetry, onOpenRoi }) => {
+        {({
+          activeTab,
+          telemetry,
+          lastNotification,
+          onUnreadCountChange,
+          onOpenRoi,
+        }) => {
           switch (activeTab) {
             case "dashboard":
               return (
@@ -18,7 +24,12 @@ export default function App() {
             case "analytics":
               return <AnalyticsPage />;
             case "notifications":
-              return <NotificationsView />;
+              return (
+                <NotificationsPage
+                  lastNotification={lastNotification}
+                  onUnreadCountChange={onUnreadCountChange}
+                />
+              );
             case "settings":
               return (
                 <SettingsView telemetry={telemetry} onOpenRoi={onOpenRoi} />

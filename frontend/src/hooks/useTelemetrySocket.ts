@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient, getApiBaseUrl, getApiToken } from "../services/apiClient";
+import type { NotificationItem } from "../types/notifications";
 import type { DashboardStateOut, TelemetrySocketMessage } from "../types/telemetry";
 
 export type WsConnectionStatus = "connecting" | "connected" | "disconnected" | "error";
+
+export interface UseTelemetrySocketOptions {
+  onNotification?: (notification: NotificationItem) => void;
+}
 
 export interface UseTelemetrySocketResult {
   telemetry: DashboardStateOut | null;
@@ -35,11 +40,18 @@ function buildWsUrl(): string {
   return `${wsBase}/ws/telemetry${query}`;
 }
 
-export function useTelemetrySocket(): UseTelemetrySocketResult {
+export function useTelemetrySocket(
+  options?: UseTelemetrySocketOptions
+): UseTelemetrySocketResult {
   const [telemetry, setTelemetry] = useState<DashboardStateOut | null>(null);
   const [wsStatus, setWsStatus] = useState<WsConnectionStatus>("connecting");
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const onNotificationRef = useRef(options?.onNotification);
+  useEffect(() => {
+    onNotificationRef.current = options?.onNotification;
+  }, [options?.onNotification]);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
@@ -138,6 +150,8 @@ export function useTelemetrySocket(): UseTelemetrySocketResult {
         const msg = JSON.parse(event.data) as TelemetrySocketMessage;
         if (msg.type === "telemetry" && msg.data) {
           applyTelemetry(msg.data);
+        } else if (msg.type === "notification" && msg.data) {
+          onNotificationRef.current?.(msg.data);
         }
       } catch {
         // Ignore malformed non-JSON frames

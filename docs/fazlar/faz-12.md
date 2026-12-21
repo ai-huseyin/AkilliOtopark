@@ -23,6 +23,6 @@ Otopark içi kritik olayları (kapasite doldu, kamera bağlantısı koptu, uzun 
 - Kural motoru cooldown ve tetikleme testleri
 
 ## Kabul Kriterleri
-- [ ] Aynı olay cooldown süresi içinde tekrar tekrar bildirim üretmiyor.
-- [ ] Okunmamış sayısı anlık güncelleniyor ve okundu işlemi kalıcı kaydediliyor.
-- [ ] Bildirim listesi boşken sade `EmptyState` görünüyor.
+- [x] Aynı olay cooldown süresi içinde tekrar tekrar bildirim üretmiyor.
+- [x] Okunmamış sayısı anlık güncelleniyor ve okundu işlemi kalıcı kaydediliyor.
+- [x] Bildirim listesi boşken sade `EmptyState` görünüyor.

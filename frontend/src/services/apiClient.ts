@@ -13,6 +13,12 @@ import type {
   RetrainResponse,
   TrendRange,
 } from "../types/analytics";
+import type {
+  MarkAllReadResponse,
+  NotificationItem,
+  NotificationLevel,
+  NotificationListOut,
+} from "../types/notifications";
 import type { SpotCode } from "../types/roi";
 
 const TOKEN_STORAGE_KEY = "ai_park_api_token";
@@ -145,6 +151,9 @@ export const apiClient = {
   put: <T>(path: string, body?: unknown, options?: RequestOptions) =>
     request<T>(path, { ...options, method: "PUT", body }),
 
+  patch: <T>(path: string, body?: unknown, options?: RequestOptions) =>
+    request<T>(path, { ...options, method: "PATCH", body }),
+
   del: <T>(path: string, options?: RequestOptions) =>
     request<T>(path, { ...options, method: "DELETE" }),
 
@@ -179,6 +188,38 @@ export const apiClient = {
 
   retrainModel: () =>
     request<RetrainResponse>("/api/analytics/predict/retrain", {
+      method: "POST",
+    }),
+
+  getNotifications: (params?: {
+    unreadOnly?: boolean;
+    level?: NotificationLevel;
+    limit?: number;
+  }) => {
+    const search = new URLSearchParams();
+    if (params?.unreadOnly) {
+      search.set("unread_only", "true");
+    }
+    if (params?.level) {
+      search.set("level", params.level);
+    }
+    if (params?.limit != null) {
+      search.set("limit", String(params.limit));
+    }
+    const qs = search.toString();
+    return request<NotificationListOut>(
+      `/api/notifications${qs ? `?${qs}` : ""}`
+    );
+  },
+
+  markNotificationRead: (notificationId: number, isRead = true) =>
+    request<NotificationItem>(`/api/notifications/${notificationId}/read`, {
+      method: "PATCH",
+      body: { is_read: isRead },
+    }),
+
+  markAllNotificationsRead: () =>
+    request<MarkAllReadResponse>("/api/notifications/read-all", {
       method: "POST",
     }),
 

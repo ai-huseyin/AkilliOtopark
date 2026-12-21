@@ -27,8 +27,10 @@ from app.schemas.parking import (
     ParkingSpotUpdate,
     SpotCode,
 )
+from app.models.system import Notification
 from app.schemas.system import (
     NotificationCreate,
+    NotificationOut,
     SystemSettingCreate,
     TelemetrySnapshotCreate,
 )
@@ -38,6 +40,7 @@ from app.services.hardware.arduino_bridge import (
     BaseHardwareBridge,
     create_hardware_bridge,
 )
+from app.services.notifications import NotificationRulesEngine
 from app.services.vision.detector import (
     ParkingDetector,
     draw_scada_overlay,
@@ -103,6 +106,7 @@ class ParkingOrchestrator:
         ws_manager: TelemetryConnectionManager,
         session_factory: Callable[[], Session],
         settings: Settings | None = None,
+        rules_engine: NotificationRulesEngine | None = None,
     ) -> None:
         self._settings = settings or get_settings()
         self.stream_manager = stream_manager
@@ -110,6 +114,7 @@ class ParkingOrchestrator:
         self.hardware_bridge = hardware_bridge
         self.ws_manager = ws_manager
         self._session_factory = session_factory
+        self.rules_engine = rules_engine or NotificationRulesEngine()
 
         self._demo_mode = bool(self._settings.demo_mode)
         self._total_capacity = int(self._settings.total_capacity)
@@ -121,9 +126,9 @@ class ParkingOrchestrator:
         self._state_lock = threading.Lock()
         self._frame_lock = threading.Lock()
         self._latest_annotated_jpeg: bytes | None = None
-        self._last_was_full = False
         self._last_ws_push_mono = 0.0
         self._last_snapshot_mono = 0.0
+        self._last_rules_mono = 0.0
 
     @property
     def demo_mode(self) -> bool:
@@ -143,7 +148,7 @@ class ParkingOrchestrator:
                     spot.code, bool(spot.is_occupied)
                 )
             free_count = sum(1 for s in spots if not s.is_occupied)
-            self._last_was_full = free_count == 0
+            self.rules_engine.set_initial_capacity_state(free_count)
             self.hardware_bridge.send_status(
                 free=free_count, total=self._total_capacity
             )
@@ -177,6 +182,7 @@ class ParkingOrchestrator:
         interval = 1.0 / float(max(1, self._analysis_fps))
         self._last_ws_push_mono = time.monotonic()
         self._last_snapshot_mono = time.monotonic()
+        self._last_rules_mono = time.monotonic()
 
         while not self._stop_event.is_set():
             tick_start = time.monotonic()
@@ -208,9 +214,16 @@ class ParkingOrchestrator:
                             self.hardware_bridge.send_status(
                                 free=analysis.free_count, total=self._total_capacity
                             )
-                            self._handle_capacity_notifications(db, analysis.free_count)
+                            created = self._handle_capacity_notifications(
+                                db, analysis.free_count
+                            )
+                            self._schedule_notification_broadcast(created)
 
                 now_mono = time.monotonic()
+                if now_mono - self._last_rules_mono >= 2.0:
+                    self._last_rules_mono = now_mono
+                    self._evaluate_periodic_rules()
+
                 if now_mono - self._last_snapshot_mono >= 10.0:
                     self._last_snapshot_mono = now_mono
                     self._persist_telemetry_snapshot()
@@ -226,30 +239,62 @@ class ParkingOrchestrator:
             if sleep_for > 0:
                 self._stop_event.wait(timeout=sleep_for)
 
-    def _handle_capacity_notifications(self, db: Session, free_count: int) -> None:
-        """Create operator notifications when parking becomes full or frees up."""
-        if free_count == 0 and not self._last_was_full:
-            self._last_was_full = True
-            repository.create_notification(
-                db,
-                NotificationCreate(
-                    level="WARNING",
-                    category="capacity",
-                    title="Otopark Kapasitesi Dolu",
-                    message="Tüm 4 park yeri (P1-P4) dolu. Giriş bariyeri güvenlik kilidi aktif.",
-                ),
-            )
-        elif free_count > 0 and self._last_was_full:
-            self._last_was_full = False
-            repository.create_notification(
-                db,
-                NotificationCreate(
-                    level="INFO",
-                    category="capacity",
-                    title="Park Yeri Müsait",
-                    message=f"Otoparkta {free_count} boş yer açıldı.",
-                ),
-            )
+    def _handle_capacity_notifications(
+        self, db: Session, free_count: int
+    ) -> list[Notification]:
+        """Delegate capacity transition notifications to the cooldown-aware rules engine."""
+        return self.rules_engine.evaluate_capacity(
+            db, free_count=free_count, total_capacity=self._total_capacity
+        )
+
+    def _evaluate_periodic_rules(self) -> None:
+        """Evaluate camera health and barrier-blocked rules periodically."""
+        try:
+            hw = self.hardware_bridge.get_telemetry()
+            stream = self.stream_manager.get_status()
+            provider_info = stream.get("provider", {})
+            camera_connected = bool(provider_info.get("connected", False))
+            free_count = max(0, min(self._total_capacity, int(hw.free_slots)))
+
+            with self._session_factory() as db:
+                created = self.rules_engine.evaluate_tick(
+                    db,
+                    free_count=free_count,
+                    total_capacity=self._total_capacity,
+                    camera_connected=camera_connected,
+                    ultrasonic_cm=hw.dist_cm,
+                    gate_trigger=hw.gate_trigger,
+                )
+            if created:
+                self._schedule_notification_broadcast(created)
+                self._schedule_ws_broadcast()
+        except Exception:
+            logger.exception("Failed to evaluate periodic notification rules")
+
+    def _schedule_notification_broadcast(
+        self, notifications: list[Notification]
+    ) -> None:
+        """Broadcast newly generated notifications to WebSocket subscribers."""
+        if not notifications or self._loop is None or self.ws_manager.active_count == 0:
+            return
+        if self._loop.is_closed():
+            return
+
+        payloads = [
+            NotificationOut.model_validate(item).model_dump(mode="json")
+            for item in notifications
+        ]
+
+        async def _push_notifications() -> None:
+            for item_payload in payloads:
+                await self.ws_manager.broadcast_json(
+                    {"type": "notification", "data": item_payload}
+                )
+
+        try:
+            asyncio.run_coroutine_threadsafe(_push_notifications(), self._loop)
+        except RuntimeError:
+            pass
 
     def _persist_telemetry_snapshot(self) -> None:
         """Store a periodic TelemetrySnapshot row for ML and analytics."""
@@ -342,6 +387,7 @@ class ParkingOrchestrator:
             camera_source_type=str(provider_info.get("source_type", "demo")),
             camera_connected=bool(provider_info.get("connected", False)),
             demo_mode=self.demo_mode,
+            unread_notifications=repository.count_unread_notifications(db),
             timestamp=datetime.now(timezone.utc).isoformat(),
         )
 
@@ -358,7 +404,7 @@ class ParkingOrchestrator:
         if action == "open":
             if free_count <= 0:
                 self.hardware_bridge.open_barrier()
-                repository.create_notification(
+                notif = repository.create_notification(
                     db,
                     NotificationCreate(
                         level="WARNING",
@@ -367,6 +413,7 @@ class ParkingOrchestrator:
                         message="Otopark dolu (0 boş yer) olduğu için güvenlik kilidi bariyer açmayı engelledi.",
                     ),
                 )
+                self._schedule_notification_broadcast([notif])
                 self._schedule_ws_broadcast()
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -447,7 +494,8 @@ class ParkingOrchestrator:
                 source="DEMO" if self.demo_mode else "CAMERA",
             ),
         )
-        self._handle_capacity_notifications(db, free_count)
+        created = self._handle_capacity_notifications(db, free_count)
+        self._schedule_notification_broadcast(created)
         self._schedule_ws_broadcast()
 
         status_label = "DOLU" if is_occupied else "BOŞ"
@@ -504,7 +552,7 @@ class ParkingOrchestrator:
         free_count = max(0, self._total_capacity - sum(1 for s in spots if s.is_occupied))
         self.hardware_bridge.send_status(free=free_count, total=self._total_capacity)
 
-        repository.create_notification(
+        notif = repository.create_notification(
             db,
             NotificationCreate(
                 level="INFO",
@@ -513,6 +561,7 @@ class ParkingOrchestrator:
                 message=f"Demo Modu {'aktif edildi' if enabled else 'kapatıldı'}.",
             ),
         )
+        self._schedule_notification_broadcast([notif])
         self._schedule_ws_broadcast()
 
         hw = self.hardware_bridge.get_telemetry()

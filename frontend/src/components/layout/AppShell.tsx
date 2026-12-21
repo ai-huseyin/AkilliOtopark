@@ -1,17 +1,27 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useTelemetrySocket } from "../../hooks/useTelemetrySocket";
 import { apiClient } from "../../services/apiClient";
+import type { NotificationItem, NotificationLevel } from "../../types/notifications";
 import type { DashboardStateOut, NavTabId } from "../../types/telemetry";
 import { RoiCalibrationModal } from "../roi/RoiCalibrationModal";
-import { ErrorState, useToast } from "../ui";
+import { ErrorState, useToast, type ToastType } from "../ui";
 import { BottomNav } from "./BottomNav";
 import { SidebarNav } from "./SidebarNav";
 import { TopTelemetryBar } from "./TopTelemetryBar";
+
+function levelToToastType(level: NotificationLevel): ToastType {
+  if (level === "CRITICAL") return "error";
+  if (level === "WARNING") return "warning";
+  return "info";
+}
 
 export interface AppShellRenderProps {
   activeTab: NavTabId;
   telemetry: DashboardStateOut | null;
   wsStatus: ReturnType<typeof useTelemetrySocket>["wsStatus"];
+  unreadCount: number;
+  lastNotification: NotificationItem | null;
+  onUnreadCountChange: (count: number) => void;
   onOpenRoi: () => void;
   onRefreshTelemetry: () => Promise<void>;
 }
@@ -24,10 +34,35 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const [activeTab, setActiveTab] = useState<NavTabId>("dashboard");
   const [roiModalOpen, setRoiModalOpen] = useState(false);
   const [demoToggling, setDemoToggling] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [lastNotification, setLastNotification] =
+    useState<NotificationItem | null>(null);
+
+  const { showToast } = useToast();
+
+  const handleIncomingNotification = useCallback(
+    (notification: NotificationItem) => {
+      setLastNotification(notification);
+      if (!notification.is_read) {
+        setUnreadCount((prev) => prev + 1);
+      }
+      showToast(
+        notification.message,
+        levelToToastType(notification.level),
+        notification.title
+      );
+    },
+    [showToast]
+  );
 
   const { telemetry, wsStatus, error, reconnect, refreshNow } =
-    useTelemetrySocket();
-  const { showToast } = useToast();
+    useTelemetrySocket({ onNotification: handleIncomingNotification });
+
+  useEffect(() => {
+    if (typeof telemetry?.unread_notifications === "number") {
+      setUnreadCount(telemetry.unread_notifications);
+    }
+  }, [telemetry?.unread_notifications]);
 
   const handleToggleDemo = useCallback(async () => {
     const nextEnabled = !(telemetry?.demo_mode ?? false);
@@ -93,6 +128,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         <SidebarNav
           activeTab={activeTab}
           onSelectTab={setActiveTab}
+          unreadCount={unreadCount}
           telemetry={telemetry}
         />
 
@@ -112,6 +148,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
               activeTab,
               telemetry,
               wsStatus,
+              unreadCount,
+              lastNotification,
+              onUnreadCountChange: setUnreadCount,
               onOpenRoi: () => setRoiModalOpen(true),
               onRefreshTelemetry: refreshNow,
             })}
@@ -119,7 +158,11 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         </main>
       </div>
 
-      <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
+      <BottomNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        unreadCount={unreadCount}
+      />
 
       <RoiCalibrationModal
         isOpen={roiModalOpen}

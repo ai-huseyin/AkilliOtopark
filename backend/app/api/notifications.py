@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.core.rate_limit import limiter
 from app.core.security import require_api_token
 from app.schemas.api import MarkAllReadResponse, NotificationListOut
-from app.schemas.system import NotificationOut, NotificationUpdate
+from app.schemas.system import NotificationLevel, NotificationOut, NotificationUpdate
 from app.services import repository
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
@@ -20,12 +20,18 @@ router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 async def list_notifications(
     request: Request,
     unread_only: bool = False,
+    level: NotificationLevel | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> NotificationListOut:
     """List recent notifications and unread count."""
     _ = request
-    items = repository.list_notifications(db, unread_only=unread_only, limit=limit)
+    items = repository.list_notifications(
+        db,
+        unread_only=unread_only,
+        level=level,
+        limit=limit,
+    )
     unread_count = repository.count_unread_notifications(db)
     return NotificationListOut(
         items=[NotificationOut.model_validate(item) for item in items],

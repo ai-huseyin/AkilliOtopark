@@ -1,3 +1,4 @@
+import type { NotificationItem } from "./notifications";
 import type { SpotCode } from "./roi";
 
 export type NavTabId = "dashboard" | "analytics" | "notifications" | "settings";
@@ -34,6 +35,7 @@ export interface DashboardStateOut {
   camera_source_type: string;
   camera_connected: boolean;
   demo_mode: boolean;
+  unread_notifications?: number;
   timestamp: string;
 }
 
@@ -59,8 +61,8 @@ export interface SpotOverrideResponse {
   message: string;
 }
 
-export interface TelemetrySocketMessage {
-  type: "telemetry" | "pong" | "error";
-  data?: DashboardStateOut;
-  detail?: string;
-}
+export type TelemetrySocketMessage =
+  | { type: "telemetry"; data: DashboardStateOut }
+  | { type: "notification"; data: NotificationItem }
+  | { type: "pong" }
+  | { type: "error"; detail?: string };
