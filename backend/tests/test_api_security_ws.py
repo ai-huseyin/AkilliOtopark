@@ -245,3 +245,35 @@ def test_rate_limit_returns_429_when_exceeded() -> None:
             statuses.append(resp.status_code)
 
     assert 429 in statuses
+
+
+def test_spot_manual_override_and_invalid_code() -> None:
+    """POST /api/spots/{spot_code}/override updates occupancy and rejects invalid codes."""
+    headers = _auth_headers()
+    with TestClient(app) as client:
+        ok_resp = client.post(
+            "/api/spots/P1/override",
+            json={"is_occupied": True},
+            headers=headers,
+        )
+        assert ok_resp.status_code == 200
+        body = ok_resp.json()
+        assert body["spot"]["code"] == "P1"
+        assert body["spot"]["is_occupied"] is True
+        assert body["occupied_count"] >= 1
+
+        bad_resp = client.post(
+            "/api/spots/P9/override",
+            json={"is_occupied": True},
+            headers=headers,
+        )
+        assert bad_resp.status_code == 422
+
+        # Restore P1 to free
+        restore_resp = client.post(
+            "/api/spots/P1/override",
+            json={"is_occupied": False},
+            headers=headers,
+        )
+        assert restore_resp.status_code == 200
+        assert restore_resp.json()["spot"]["is_occupied"] is False

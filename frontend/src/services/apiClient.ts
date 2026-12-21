@@ -2,7 +2,9 @@ import type {
   BarrierControlResponse,
   DashboardStateOut,
   DemoModeResponse,
+  SpotOverrideResponse,
 } from "../types/telemetry";
+import type { SpotCode } from "../types/roi";
 
 const TOKEN_STORAGE_KEY = "ai_park_api_token";
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -149,5 +151,11 @@ export const apiClient = {
     request<BarrierControlResponse>("/api/barrier/control", {
       method: "POST",
       body: { action },
+    }),
+
+  overrideSpot: (spotCode: SpotCode, isOccupied: boolean) =>
+    request<SpotOverrideResponse>(`/api/spots/${spotCode}/override`, {
+      method: "POST",
+      body: { is_occupied: isOccupied },
     }),
 };

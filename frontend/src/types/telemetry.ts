@@ -52,6 +52,13 @@ export interface BarrierControlResponse {
   message: string;
 }
 
+export interface SpotOverrideResponse {
+  spot: ParkingSpotOut;
+  free_count: number;
+  occupied_count: number;
+  message: string;
+}
+
 export interface TelemetrySocketMessage {
   type: "telemetry" | "pong" | "error";
   data?: DashboardStateOut;

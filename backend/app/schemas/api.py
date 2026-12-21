@@ -122,6 +122,21 @@ class SpotSummaryOut(StrictSchema):
     avg_duration_seconds: float | None = Field(default=None, ge=0.0)
 
 
+class SpotOverrideRequest(StrictSchema):
+    """Manual operator override payload for a parking spot."""
+
+    is_occupied: bool
+
+
+class SpotOverrideResponse(StrictSchema):
+    """Result of a manual parking spot override."""
+
+    spot: ParkingSpotOut
+    free_count: int = Field(ge=0, le=4)
+    occupied_count: int = Field(ge=0, le=4)
+    message: str
+
+
 class AnalyticsSummaryOut(StrictSchema):
     """Aggregated parking analytics summary."""
 

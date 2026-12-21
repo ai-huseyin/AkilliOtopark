@@ -16,7 +16,10 @@ from app.schemas.api import (
     DashboardStateOut,
     DemoModeRequest,
     DemoModeResponse,
+    SpotOverrideRequest,
+    SpotOverrideResponse,
 )
+from app.schemas.parking import SpotCode
 from app.services.orchestrator import ParkingOrchestrator
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
@@ -67,3 +70,17 @@ async def toggle_demo_mode(
     """Enable or disable one-click Demo Mode."""
     orchestrator = _get_orchestrator(request)
     return orchestrator.set_demo_mode(payload.enabled, db)
+
+
+@router.post("/spots/{spot_code}/override", response_model=SpotOverrideResponse)
+@limiter.limit("30/minute")
+async def override_parking_spot(
+    request: Request,
+    spot_code: SpotCode,
+    payload: SpotOverrideRequest,
+    _token: str = Depends(require_api_token),
+    db: Session = Depends(get_db),
+) -> SpotOverrideResponse:
+    """Manually override a parking spot occupancy state."""
+    orchestrator = _get_orchestrator(request)
+    return orchestrator.override_spot_state(spot_code, payload.is_occupied, db)

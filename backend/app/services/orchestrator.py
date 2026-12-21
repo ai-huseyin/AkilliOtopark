@@ -19,8 +19,14 @@ from app.schemas.api import (
     CameraSourceResponse,
     DashboardStateOut,
     DemoModeResponse,
+    SpotOverrideResponse,
 )
-from app.schemas.parking import ParkingSpotOut
+from app.schemas.parking import (
+    OccupancyLogCreate,
+    ParkingSpotOut,
+    ParkingSpotUpdate,
+    SpotCode,
+)
 from app.schemas.system import (
     NotificationCreate,
     SystemSettingCreate,
@@ -285,18 +291,19 @@ class ParkingOrchestrator:
         except RuntimeError:
             pass
 
-    def get_latest_stream_jpeg(self) -> bytes | None:
-        """Return latest SCADA-annotated JPEG, falling back to raw stream JPEG."""
-        with self._frame_lock:
-            if self._latest_annotated_jpeg is not None:
-                return self._latest_annotated_jpeg
+    def get_latest_stream_jpeg(self, *, overlay: bool = True) -> bytes | None:
+        """Return latest SCADA-annotated JPEG or raw stream JPEG when overlay is disabled."""
+        if overlay:
+            with self._frame_lock:
+                if self._latest_annotated_jpeg is not None:
+                    return self._latest_annotated_jpeg
         return self.stream_manager.get_latest_jpeg()
 
-    async def generate_mjpeg_stream(self) -> AsyncIterator[bytes]:
+    async def generate_mjpeg_stream(self, *, overlay: bool = True) -> AsyncIterator[bytes]:
         """Async generator yielding multipart/x-mixed-replace MJPEG stream frames."""
         interval = 1.0 / float(max(1, self.stream_manager.target_fps))
         while not self._stop_event.is_set():
-            jpeg = self.get_latest_stream_jpeg()
+            jpeg = self.get_latest_stream_jpeg(overlay=overlay)
             if jpeg is not None:
                 yield (
                     b"--frame\r\n"
@@ -404,6 +411,51 @@ class ParkingOrchestrator:
             barrier_state=hw_after.barrier,
             free_count=free_count,
             message=msg,
+        )
+
+    def override_spot_state(
+        self,
+        spot_code: SpotCode,
+        is_occupied: bool,
+        db: Session,
+    ) -> SpotOverrideResponse:
+        """Manually override a parking spot's occupancy state and sync hardware/WS."""
+        updated = repository.update_parking_spot(
+            db,
+            spot_code,
+            ParkingSpotUpdate(is_occupied=is_occupied, confidence=1.0),
+        )
+        if updated is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Parking spot {spot_code} not found",
+            )
+
+        self.detector.debouncer.set_initial_state(spot_code, is_occupied)
+        all_spots = repository.list_parking_spots(db)
+        occupied_count = sum(1 for s in all_spots if s.is_occupied)
+        free_count = max(0, self._total_capacity - occupied_count)
+
+        self.hardware_bridge.send_status(free=free_count, total=self._total_capacity)
+        repository.create_occupancy_log(
+            db,
+            OccupancyLogCreate(
+                spot_code=spot_code,
+                event_type="MANUAL_OVERRIDE",
+                occupied_count=occupied_count,
+                duration_seconds=None,
+                source="DEMO" if self.demo_mode else "CAMERA",
+            ),
+        )
+        self._handle_capacity_notifications(db, free_count)
+        self._schedule_ws_broadcast()
+
+        status_label = "DOLU" if is_occupied else "BOŞ"
+        return SpotOverrideResponse(
+            spot=ParkingSpotOut.model_validate(updated),
+            free_count=free_count,
+            occupied_count=occupied_count,
+            message=f"{spot_code} manuel olarak {status_label} işaretlendi",
         )
 
     def set_demo_mode(self, enabled: bool, db: Session) -> DemoModeResponse:

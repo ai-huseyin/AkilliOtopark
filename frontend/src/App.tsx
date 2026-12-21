@@ -1,9 +1,9 @@
 import { AppShell } from "./components/layout/AppShell";
 import { ToastProvider } from "./components/ui";
 import { AnalyticsView } from "./components/views/AnalyticsView";
-import { DashboardView } from "./components/views/DashboardView";
 import { NotificationsView } from "./components/views/NotificationsView";
 import { SettingsView } from "./components/views/SettingsView";
+import { DashboardPage } from "./pages/DashboardPage";
 
 export default function App() {
   return (
@@ -13,7 +13,7 @@ export default function App() {
           switch (activeTab) {
             case "dashboard":
               return (
-                <DashboardView telemetry={telemetry} onOpenRoi={onOpenRoi} />
+                <DashboardPage telemetry={telemetry} onOpenRoi={onOpenRoi} />
               );
             case "analytics":
               return <AnalyticsView />;

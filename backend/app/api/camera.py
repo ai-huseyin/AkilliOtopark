@@ -29,11 +29,14 @@ def _get_orchestrator(request: Request) -> ParkingOrchestrator:
 
 @router.get("/stream")
 @limiter.limit("60/minute")
-async def stream_camera_mjpeg(request: Request) -> StreamingResponse:
+async def stream_camera_mjpeg(
+    request: Request,
+    overlay: bool = True,
+) -> StreamingResponse:
     """Stream live SCADA-annotated MJPEG frames via multipart/x-mixed-replace."""
     orchestrator = _get_orchestrator(request)
     return StreamingResponse(
-        orchestrator.generate_mjpeg_stream(),
+        orchestrator.generate_mjpeg_stream(overlay=overlay),
         media_type="multipart/x-mixed-replace; boundary=frame",
         headers={
             "Cache-Control": "no-store, no-cache, must-revalidate",
