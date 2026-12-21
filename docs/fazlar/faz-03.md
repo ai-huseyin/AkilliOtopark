@@ -25,6 +25,6 @@
 - SSRF ve Demo akış birim testleri
 
 ## Kabul Kriterleri
-- [ ] SSRF testleri (`169.254.169.254`, `file:///etc/passwd`, geçersiz şema) engelleniyor.
-- [ ] `DemoCameraProvider` hiçbir harici kamera/dosya olmadan sürekli geçerli JPEG kareleri üretiyor.
-- [ ] Kare okuma işlemi FastAPI event loop'unu bloklamıyor; FPS ölçümü stabil çalışıyor.
+- [x] SSRF testleri (`169.254.169.254`, `file:///etc/passwd`, geçersiz şema) engelleniyor.
+- [x] `DemoCameraProvider` hiçbir harici kamera/dosya olmadan sürekli geçerli JPEG kareleri üretiyor.
+- [x] Kare okuma işlemi FastAPI event loop'unu bloklamıyor; FPS ölçümü stabil çalışıyor.

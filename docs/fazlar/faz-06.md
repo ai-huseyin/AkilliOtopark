@@ -26,6 +26,6 @@ Arduino UNO R3 donanımı (`HC-SR04`, `SG90 Servo`, `16x2 I2C LCD`, `Yeşil/Kır
 - `backend/app/services/hardware/arduino_bridge.py` ve birim testleri
 
 ## Kabul Kriterleri
-- [ ] Arduino bağlı değilken sistem `SimulatedArduinoBridge` ile hatasız çalışıyor.
-- [ ] Seri protokol ayrıştırıcısı bozuk/yarım satırlara karşı dayanıklı (crash etmiyor).
-- [ ] Bariyer aç/kapat ve kapasite=0 kilitleme mantığı testlerle doğrulanmış.
+- [x] Arduino bağlı değilken sistem `SimulatedArduinoBridge` ile hatasız çalışıyor.
+- [x] Seri protokol ayrıştırıcısı bozuk/yarım satırlara karşı dayanıklı (crash etmiyor).
+- [x] Bariyer aç/kapat ve kapasite=0 kilitleme mantığı testlerle doğrulanmış.

@@ -26,6 +26,6 @@ Yapay zekâ şablonu görüntüsünden tamamen uzak, gerçek bir SCADA/telemetri
 - `frontend/src/hooks/useTelemetrySocket.ts`
 
 ## Kabul Kriterleri
-- [ ] Mobil (`375px`) ve masaüstü (`1440px`) görünümlerde taşma veya hizalama hatası yok.
-- [ ] 4 ana sekme ve ROI Kalibrasyon modalı arasında akıcı geçiş sağlanıyor.
-- [ ] Bundle boyutu hafif ve `npm run build` hatasız tamamlanıyor.
+- [x] Mobil (`375px`) ve masaüstü (`1440px`) görünümlerde taşma veya hizalama hatası yok.
+- [x] 4 ana sekme ve ROI Kalibrasyon modalı arasında akıcı geçiş sağlanıyor.
+- [x] Bundle boyutu hafif ve `npm run build` hatasız tamamlanıyor.

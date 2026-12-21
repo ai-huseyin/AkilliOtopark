@@ -22,6 +22,6 @@ Operatörün otoparkı tek bakışta izleyip yönetebileceği `Ana Sayfa (Dashbo
 - `frontend/src/components/dashboard/HardwareControlPanel.tsx`
 
 ## Kabul Kriterleri
-- [ ] WebSocket üzerinden gelen park yeri değişiklikleri `< 200ms` içinde ekranda güncelleniyor.
-- [ ] Tüm sayısal değerler `tabular-nums` ile hizalı; kayma (layout shift) yok.
-- [ ] Bariyer kontrolü toast bildirimi ile kullanıcıya net geri bildirim veriyor.
+- [x] WebSocket üzerinden gelen park yeri değişiklikleri `< 200ms` içinde ekranda güncelleniyor.
+- [x] Tüm sayısal değerler `tabular-nums` ile hizalı; kayma (layout shift) yok.
+- [x] Bariyer kontrolü toast bildirimi ile kullanıcıya net geri bildirim veriyor.

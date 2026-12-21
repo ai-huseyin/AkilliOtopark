@@ -29,7 +29,7 @@ Tüm sistem bileşenlerini (Veritabanı, Kamera Akışı, Vision Detector, Ardui
 - API güvenlik, rate-limit, WebSocket ve entegrasyon testleri
 
 ## Kabul Kriterleri
-- [ ] Tüm güvenlik başlıkları HTTP yanıtlarında mevcut.
-- [ ] Yetkisiz WebSocket veya kritik POST istekleri reddediliyor.
-- [ ] Rate limit aşıldığında `429 Too Many Requests` dönüyor.
-- [ ] Tüm endpoint'ler Pydantic doğrulamalı ve testlerden geçiyor.
+- [x] Tüm güvenlik başlıkları HTTP yanıtlarında mevcut.
+- [x] Yetkisiz WebSocket veya kritik POST istekleri reddediliyor.
+- [x] Rate limit aşıldığında `429 Too Many Requests` dönüyor.
+- [x] Tüm endpoint'ler Pydantic doğrulamalı ve testlerden geçiyor.

@@ -19,6 +19,6 @@ Kullanıcının telefon kamerasını otopark maketine yerleştirdikten sonra kod
 - `frontend/src/components/roi/RoiCalibrationModal.tsx` (Faz 9'daki tasarım sistemiyle uyumlu olacak şekilde API sözleşmesi ve bileşen taslağı)
 
 ## Kabul Kriterleri
-- [ ] Geçersiz koordinatlar (`< 0` veya `> 1`, eksik nokta) API tarafından `422` ile reddediliyor.
-- [ ] Kaydedilen ROI değişiklikleri kamera akışı yeniden başlatılmadan anında tespit motoruna yansıyor.
-- [ ] Hem fare hem dokunmatik ekranda köşe sürükleme sorunsuz çalışıyor.
+- [x] Geçersiz koordinatlar (`< 0` veya `> 1`, eksik nokta) API tarafından `422` ile reddediliyor.
+- [x] Kaydedilen ROI değişiklikleri kamera akışı yeniden başlatılmadan anında tespit motoruna yansıyor.
+- [x] Hem fare hem dokunmatik ekranda köşe sürükleme sorunsuz çalışıyor.

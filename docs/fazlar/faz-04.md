@@ -23,6 +23,6 @@ Kamera kareleri üzerinden tanımlı 4 park yerinin (`P1..P4`) doluluk durumunu 
 - Sentetik dolu/boş kareler üzerinde doğrulama testleri
 
 ## Kabul Kriterleri
-- [ ] Normalize ROI koordinatları farklı çözünürlüklerde (`640x360`, `1280x720`) doğru piksel alanına eşleniyor.
-- [ ] Tek karelik gürültü/parlama durumu değiştirmiyor (debounce çalışıyor).
-- [ ] 4 park yeri analizi kare başına `< 25ms` sürede tamamlanıyor.
+- [x] Normalize ROI koordinatları farklı çözünürlüklerde (`640x360`, `1280x720`) doğru piksel alanına eşleniyor.
+- [x] Tek karelik gürültü/parlama durumu değiştirmiyor (debounce çalışıyor).
+- [x] 4 park yeri analizi kare başına `< 25ms` sürede tamamlanıyor.

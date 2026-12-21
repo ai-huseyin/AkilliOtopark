@@ -21,6 +21,6 @@ Geçmiş doluluk verilerini (`TelemetrySnapshot` ve `OccupancyLog`) kullanarak �
 - ML tahmin ve cold-start birim testleri
 
 ## Kabul Kriterleri
-- [ ] Veritabanı boşken bile (cold-start) `+1s` ve `+2s` tahminleri mantıklı sınırlar (`0..4`) içinde dönüyor.
-- [ ] Tahmin çağrısı `< 15ms` içinde tamamlanıyor.
-- [ ] Çıktılar Pydantic şemasıyla doğrulanmış olarak API'ye hazır.
+- [x] Veritabanı boşken bile (cold-start) `+1s` ve `+2s` tahminleri mantıklı sınırlar (`0..4`) içinde dönüyor.
+- [x] Tahmin çağrısı `< 15ms` içinde tamamlanıyor.
+- [x] Çıktılar Pydantic şemasıyla doğrulanmış olarak API'ye hazır.
