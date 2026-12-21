@@ -10,11 +10,13 @@ from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
+from app.api.analytics import router as analytics_router
 from app.api.roi import router as roi_router
 from app.core.config import get_settings
 from app.core.database import SessionLocal, init_db
 from app.core.logging import setup_logging
 from app.core.rate_limit import limiter
+from app.ml.predictor import OccupancyPredictor
 from app.services.camera.stream_manager import StreamManager
 from app.services.seed import seed_initial_data
 from app.services.vision.detector import ParkingDetector
@@ -55,6 +57,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.roi_manager = roi_manager
     app.state.detector = detector
     app.state.stream_manager = stream_manager
+    app.state.predictor = OccupancyPredictor(capacity=settings.total_capacity)
 
     logger.info(
         "AI-PARK backend starting",
@@ -84,6 +87,7 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.include_router(roi_router)
+app.include_router(analytics_router)
 
 app.add_middleware(
     CORSMiddleware,

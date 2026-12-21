@@ -1,6 +1,14 @@
 """Export all Pydantic schemas."""
 
 from app.schemas.base import StrictSchema
+from app.schemas.ml import (
+    ConfidenceIntervalOut,
+    DensityLevel,
+    HorizonPredictionOut,
+    ModelMode,
+    PredictionResponse,
+    RetrainResponse,
+)
 from app.schemas.parking import (
     OccupancyLogCreate,
     OccupancyLogOut,
