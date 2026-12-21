@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select, update
 from sqlalchemy.orm import Session
 
 from app.models.parking import OccupancyLog, ParkingSpot
@@ -131,6 +131,24 @@ def mark_notification_read(db: Session, notification_id: int, is_read: bool = Tr
     db.commit()
     db.refresh(notification)
     return notification
+
+
+def mark_all_notifications_read(db: Session) -> int:
+    """Mark all unread notifications as read and return updated row count."""
+    stmt = (
+        update(Notification)
+        .where(Notification.is_read.is_(False))
+        .values(is_read=True)
+    )
+    result = db.execute(stmt)
+    db.commit()
+    return int(result.rowcount or 0)
+
+
+def count_unread_notifications(db: Session) -> int:
+    """Return total number of unread notifications."""
+    stmt = select(func.count(Notification.id)).where(Notification.is_read.is_(False))
+    return int(db.scalar(stmt) or 0)
 
 
 def create_telemetry_snapshot(

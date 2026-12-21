@@ -1,0 +1,136 @@
+"""Pydantic schemas for Faz 08 REST API and WebSocket telemetry."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field
+
+from app.schemas.base import StrictSchema
+from app.schemas.parking import ParkingSpotOut
+from app.schemas.system import (
+    BarrierState,
+    NotificationOut,
+    SystemSettingCreate,
+    SystemSettingOut,
+)
+
+
+class DashboardStateOut(StrictSchema):
+    """Real-time dashboard state combining vision, hardware, and system status."""
+
+    spots: list[ParkingSpotOut]
+    occupied_count: int = Field(ge=0, le=4)
+    free_count: int = Field(ge=0, le=4)
+    total_capacity: int = Field(ge=1, le=4)
+    occupancy_rate: float = Field(ge=0.0, le=100.0)
+    barrier_state: BarrierState
+    ultrasonic_cm: float | None = Field(default=None, ge=0.0, le=1000.0)
+    gate_trigger: bool
+    hardware_mode: Literal["serial", "simulated"]
+    hardware_connected: bool
+    lcd_line1: str
+    lcd_line2: str
+    led_green: bool
+    led_red: bool
+    fps: float = Field(ge=0.0)
+    camera_source_type: str
+    camera_connected: bool
+    demo_mode: bool
+    timestamp: str
+
+
+class BarrierControlRequest(StrictSchema):
+    """Manual or automatic barrier command payload."""
+
+    action: Literal["open", "close", "auto"]
+
+
+class BarrierControlResponse(StrictSchema):
+    """Result of a barrier control command."""
+
+    accepted: bool
+    action: Literal["open", "close", "auto"]
+    barrier_state: BarrierState
+    free_count: int = Field(ge=0, le=4)
+    message: str
+
+
+class DemoModeRequest(StrictSchema):
+    """Toggle one-click Demo Mode."""
+
+    enabled: bool
+
+
+class DemoModeResponse(StrictSchema):
+    """Response after toggling Demo Mode."""
+
+    demo_mode: bool
+    camera_source_type: str
+    hardware_mode: Literal["serial", "simulated"]
+    message: str
+
+
+class CameraSourceRequest(StrictSchema):
+    """Validated camera source switch request."""
+
+    source_type: Literal["ip_webcam", "rtsp", "usb", "demo"]
+    source_url: str = Field(default="", max_length=512)
+
+
+class CameraSourceResponse(StrictSchema):
+    """Camera source switch confirmation."""
+
+    source_type: str
+    connected: bool
+    resolution: str
+    target_fps: int
+
+
+class NotificationListOut(StrictSchema):
+    """Paginated notification list with unread count."""
+
+    items: list[NotificationOut]
+    unread_count: int = Field(ge=0)
+    total: int = Field(ge=0)
+
+
+class MarkAllReadResponse(StrictSchema):
+    """Count of notifications marked as read."""
+
+    updated: int = Field(ge=0)
+
+
+class SettingsListOut(StrictSchema):
+    """List of persisted system settings."""
+
+    items: list[SystemSettingOut]
+
+
+class SettingsBulkUpdateRequest(StrictSchema):
+    """Bulk upsert request for system settings."""
+
+    settings: list[SystemSettingCreate] = Field(min_length=1, max_length=50)
+
+
+class SpotSummaryOut(StrictSchema):
+    """Per-spot analytics summary."""
+
+    spot_code: str
+    is_occupied: bool
+    total_events: int = Field(ge=0)
+    avg_duration_seconds: float | None = Field(default=None, ge=0.0)
+
+
+class AnalyticsSummaryOut(StrictSchema):
+    """Aggregated parking analytics summary."""
+
+    total_events: int = Field(ge=0)
+    enter_events: int = Field(ge=0)
+    exit_events: int = Field(ge=0)
+    avg_duration_seconds: float | None = Field(default=None, ge=0.0)
+    current_occupied: int = Field(ge=0, le=4)
+    current_free: int = Field(ge=0, le=4)
+    occupancy_rate: float = Field(ge=0.0, le=100.0)
+    snapshot_count: int = Field(ge=0)
+    spots: list[SpotSummaryOut]
