@@ -39,6 +39,7 @@ from app.services import repository
 from app.services.camera.stream_manager import StreamManager
 from app.services.hardware.arduino_bridge import (
     BaseHardwareBridge,
+    SimulatedArduinoBridge,
     create_hardware_bridge,
 )
 from app.services.notifications import NotificationRulesEngine
@@ -134,6 +135,7 @@ class ParkingOrchestrator:
         self._last_ws_push_mono = 0.0
         self._last_snapshot_mono = 0.0
         self._last_rules_mono = 0.0
+        self._demo_gate_close_at = 0.0
 
     @property
     def demo_mode(self) -> bool:
@@ -220,12 +222,29 @@ class ParkingOrchestrator:
                             self.hardware_bridge.send_status(
                                 free=analysis.free_count, total=self._total_capacity
                             )
+                            if (
+                                self.demo_mode
+                                and isinstance(self.hardware_bridge, SimulatedArduinoBridge)
+                                and any(ev.event_type == "ENTER" for ev in analysis.events)
+                            ):
+                                self.hardware_bridge.set_simulated_distance(9.5)
+                                self.hardware_bridge.open_barrier()
+                                self._demo_gate_close_at = time.monotonic() + 2.0
                             created = self._handle_capacity_notifications(
                                 db, analysis.free_count
                             )
                             self._schedule_notification_broadcast(created)
 
                 now_mono = time.monotonic()
+                if (
+                    self._demo_gate_close_at > 0.0
+                    and now_mono >= self._demo_gate_close_at
+                    and isinstance(self.hardware_bridge, SimulatedArduinoBridge)
+                ):
+                    self._demo_gate_close_at = 0.0
+                    self.hardware_bridge.close_barrier()
+                    self.hardware_bridge.set_simulated_distance(85.0)
+                    state_changed = True
                 if now_mono - self._last_rules_mono >= 2.0:
                     self._last_rules_mono = now_mono
                     self._evaluate_periodic_rules()

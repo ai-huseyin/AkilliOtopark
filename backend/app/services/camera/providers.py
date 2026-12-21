@@ -372,18 +372,30 @@ class DemoCameraProvider(BaseCameraProvider):
         slot_y2 = lane_y - 16
 
         elapsed = time.monotonic() - self._start_time
-        # P3 cycles occupied/empty smoothly every ~8s; P1 and P4 stay occupied; P2 stays free
-        p3_phase = (elapsed % 8.0) / 8.0
-        p3_occupied = p3_phase < 0.65
+        # Initial state (t < 3s): P1, P3, P4 occupied, P2 free (deterministic for tests/startup).
+        # Afterwards, cycle P1..P4 sequentially every 24s so all 4 spots demonstrate
+        # arrivals, full capacity (4/4), and departures during Demo Mode presentations.
+        phase = elapsed % 24.0
+        if phase < 3.0:
+            occupied_map = {"P1": True, "P2": False, "P3": True, "P4": True}
+        elif phase < 6.0:
+            occupied_map = {"P1": True, "P2": True, "P3": True, "P4": True}
+        elif phase < 9.0:
+            occupied_map = {"P1": False, "P2": True, "P3": True, "P4": True}
+        elif phase < 12.0:
+            occupied_map = {"P1": False, "P2": True, "P3": False, "P4": True}
+        elif phase < 15.0:
+            occupied_map = {"P1": True, "P2": True, "P3": False, "P4": False}
+        elif phase < 18.0:
+            occupied_map = {"P1": True, "P2": False, "P3": False, "P4": False}
+        elif phase < 21.0:
+            occupied_map = {"P1": True, "P2": False, "P3": True, "P4": False}
+        else:
+            occupied_map = {"P1": True, "P2": False, "P3": True, "P4": True}
 
-        occupied_map = {
-            "P1": True,
-            "P2": False,
-            "P3": p3_occupied,
-            "P4": True,
-        }
         car_colors = {
             "P1": (180, 110, 50),
+            "P2": (70, 155, 195),
             "P3": (60, 145, 215),
             "P4": (95, 165, 95),
         }

@@ -22,7 +22,7 @@ Tüm sistemi uçtan uca doğrulamak; güvenlik açıklarını taramak, performan
 - Tamamlanmış backend (`pytest`) ve frontend (`build` + lint/typecheck) test raporları
 
 ## Kabul Kriterleri
-- [ ] Tüm backend testleri (`pytest`) %100 geçiyor.
-- [ ] Frontend production build (`npm run build`) uyarısız/hatasız tamamlanıyor.
-- [ ] Tek tıkla Demo Modu sıfır harici donanımla tüm 4 sekmeyi canlı verilerle besliyor.
-- [ ] `PROJE_YOL_HARITASI.md` üzerindeki tüm fazlar `[x]` olarak işaretlenmiş durumda.
+- [x] Tüm backend testleri (`pytest`) %100 geçiyor.
+- [x] Frontend production build (`npm run build`) uyarısız/hatasız tamamlanıyor.
+- [x] Tek tıkla Demo Modu sıfır harici donanımla tüm 4 sekmeyi canlı verilerle besliyor.
+- [x] `PROJE_YOL_HARITASI.md` üzerindeki tüm fazlar `[x]` olarak işaretlenmiş durumda.
