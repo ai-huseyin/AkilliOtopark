@@ -12,7 +12,9 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from app.core.config import get_settings
+from app.core.database import SessionLocal, init_db
 from app.core.logging import setup_logging
+from app.services.seed import seed_initial_data
 
 settings = get_settings()
 logger = setup_logging(settings.log_level)
@@ -22,12 +24,17 @@ limiter = Limiter(key_func=get_remote_address, default_limits=["120/minute"])
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Manage application startup and shutdown lifecycle."""
+    init_db()
+    with SessionLocal() as db:
+        seed_result = seed_initial_data(db)
+
     logger.info(
         "AI-PARK backend starting",
         extra={
             "app_env": settings.app_env,
             "demo_mode": settings.demo_mode,
             "total_capacity": settings.total_capacity,
+            "seed_result": seed_result,
         },
     )
     yield

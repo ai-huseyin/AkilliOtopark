@@ -25,6 +25,6 @@
 - `backend/app/services/seed.py` ve birim testleri
 
 ## Kabul Kriterleri
-- [ ] Veritabanı tabloları otomatik oluşuyor ve `P1..P4` başlangıç kayıtları idempotent ekleniyor.
-- [ ] Tüm veri erişimleri ORM üzerinden yapılıyor (ham SQL string birleştirme yok).
-- [ ] CRUD ve seed testleri `pytest` ile geçiyor.
+- [x] Veritabanı tabloları otomatik oluşuyor ve `P1..P4` başlangıç kayıtları idempotent ekleniyor.
+- [x] Tüm veri erişimleri ORM üzerinden yapılıyor (ham SQL string birleştirme yok).
+- [x] CRUD ve seed testleri `pytest` ile geçiyor.
