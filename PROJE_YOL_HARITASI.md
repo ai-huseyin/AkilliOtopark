@@ -44,7 +44,7 @@ Bu belge, **AI-PARK** projesinin sıfırdan üretime hazır (production-grade) h
 - [ ] **Faz 06:** [Arduino UNO Seri Haberleşme Köprüsü ve Simülatör](docs/fazlar/faz-06.md)
 - [ ] **Faz 07:** [Makine Öğrenmesi Yoğunluk Tahmin Modülü (1-2 Saat)](docs/fazlar/faz-07.md)
 - [x] **Faz 08:** [Backend REST API, WebSocket ve Güvenlik Sertleştirmesi](docs/fazlar/faz-08.md)
-- [ ] **Faz 09:** [Frontend Tasarım Sistemi, Layout ve Navigasyon İskeleti](docs/fazlar/faz-09.md)
+- [x] **Faz 09:** [Frontend Tasarım Sistemi, Layout ve Navigasyon İskeleti](docs/fazlar/faz-09.md)
 - [ ] **Faz 10:** [Ana Sayfa (Dashboard), Canlı Yayın ve Telemetri Çubuğu](docs/fazlar/faz-10.md)
 - [ ] **Faz 11:** [Grafikler (Analitik) ve CSV/JSON Veri Dışa Aktarma](docs/fazlar/faz-11.md)
 - [ ] **Faz 12:** [Bildirim Merkezi ve Otomatik Olay Kuralları Motoru](docs/fazlar/faz-12.md)
