@@ -170,3 +170,54 @@ class AnalyticsTrendsOut(StrictSchema):
     points: list[TrendPointOut]
     total_snapshots: int = Field(ge=0)
     has_data: bool
+
+
+class CameraValidateResponse(StrictSchema):
+    """Validation result for a candidate camera source without switching."""
+
+    valid: bool
+    source_type: str
+    normalized_target: str
+    message: str
+
+
+class SerialPortOut(StrictSchema):
+    """Single serial port descriptor."""
+
+    device: str
+    description: str
+    hwid: str
+
+
+class HardwarePortsOut(StrictSchema):
+    """Available serial ports and active hardware configuration."""
+
+    ports: list[SerialPortOut]
+    current_port: str | None
+    current_baudrate: int = Field(ge=1200, le=115200)
+    mode: Literal["serial", "simulated"]
+    connected: bool
+    ultrasonic_threshold_cm: float = Field(ge=2.0, le=400.0)
+    buzzer_enabled: bool
+
+
+class HardwareConfigureRequest(StrictSchema):
+    """Runtime hardware reconfiguration request."""
+
+    mode: Literal["serial", "simulated"]
+    port: str = Field(default="COM3", max_length=64)
+    baudrate: int = Field(default=9600, ge=1200, le=115200)
+    ultrasonic_threshold_cm: float = Field(default=15.0, ge=2.0, le=400.0)
+    buzzer_enabled: bool = True
+
+
+class HardwareConfigureResponse(StrictSchema):
+    """Runtime hardware reconfiguration result."""
+
+    mode: Literal["serial", "simulated"]
+    connected: bool
+    port: str | None
+    baudrate: int = Field(ge=1200, le=115200)
+    ultrasonic_threshold_cm: float = Field(ge=2.0, le=400.0)
+    buzzer_enabled: bool
+    message: str

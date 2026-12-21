@@ -11,7 +11,12 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.rate_limit import limiter
 from app.core.security import require_api_token
-from app.schemas.api import CameraSourceRequest, CameraSourceResponse
+from app.schemas.api import (
+    CameraSourceRequest,
+    CameraSourceResponse,
+    CameraValidateResponse,
+)
+from app.services.camera.validator import CameraValidationError, validate_camera_source
 from app.services.orchestrator import ParkingOrchestrator
 
 router = APIRouter(prefix="/api/camera", tags=["camera"])
@@ -42,6 +47,33 @@ async def stream_camera_mjpeg(
             "Cache-Control": "no-store, no-cache, must-revalidate",
             "Pragma": "no-cache",
         },
+    )
+
+
+@router.post("/validate", response_model=CameraValidateResponse)
+@limiter.limit("60/minute")
+async def validate_camera_source_endpoint(
+    request: Request,
+    payload: CameraSourceRequest,
+    _token: str = Depends(require_api_token),
+) -> CameraValidateResponse:
+    """Validate a candidate camera source (SSRF & USB bounds) without switching."""
+    _ = request
+    try:
+        source_type, target = validate_camera_source(
+            payload.source_type, payload.source_url
+        )
+    except CameraValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    return CameraValidateResponse(
+        valid=True,
+        source_type=source_type,
+        normalized_target=str(target if target is not None else ""),
+        message="Kamera kaynağı doğrulandı.",
     )
 
 

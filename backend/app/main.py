@@ -14,6 +14,7 @@ from slowapi.errors import RateLimitExceeded
 from app.api.analytics import router as analytics_router
 from app.api.camera import router as camera_router
 from app.api.dashboard import router as dashboard_router
+from app.api.hardware import router as hardware_router
 from app.api.notifications import router as notifications_router
 from app.api.roi import router as roi_router
 from app.api.settings import router as settings_router
@@ -118,6 +119,7 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.include_router(dashboard_router)
 app.include_router(camera_router)
+app.include_router(hardware_router)
 app.include_router(roi_router)
 app.include_router(analytics_router)
 app.include_router(notifications_router)

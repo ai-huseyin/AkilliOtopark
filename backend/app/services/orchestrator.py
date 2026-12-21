@@ -19,6 +19,7 @@ from app.schemas.api import (
     CameraSourceResponse,
     DashboardStateOut,
     DemoModeResponse,
+    HardwareConfigureResponse,
     SpotOverrideResponse,
 )
 from app.schemas.parking import (
@@ -119,6 +120,10 @@ class ParkingOrchestrator:
         self._demo_mode = bool(self._settings.demo_mode)
         self._total_capacity = int(self._settings.total_capacity)
         self._analysis_fps = int(self._settings.camera_analysis_fps)
+        self._arduino_port = str(self._settings.arduino_port)
+        self._arduino_baudrate = int(self._settings.arduino_baudrate)
+        self._ultrasonic_threshold_cm = 15.0
+        self._buzzer_enabled = True
 
         self._loop: asyncio.AbstractEventLoop | None = None
         self._stop_event = threading.Event()
@@ -142,6 +147,7 @@ class ParkingOrchestrator:
         self.hardware_bridge.connect()
 
         with self._session_factory() as db:
+            self._load_persisted_runtime_settings(db)
             spots = repository.list_parking_spots(db)
             for spot in spots:
                 self.detector.debouncer.set_initial_state(
@@ -621,3 +627,171 @@ class ParkingOrchestrator:
             resolution=str(stream_status.get("resolution", "640x360")),
             target_fps=int(stream_status.get("target_fps", 15)),
         )
+
+    def _load_persisted_runtime_settings(self, db: Session) -> None:
+        """Apply persisted vision and hardware settings from DB on startup."""
+        rows = {row.key: row.value for row in repository.list_settings(db)}
+        self.apply_runtime_settings(rows, broadcast=False)
+
+    def get_hardware_config(self) -> dict[str, Any]:
+        """Return current hardware port, baudrate, threshold, and buzzer config."""
+        hw = self.hardware_bridge.get_telemetry()
+        with self._state_lock:
+            return {
+                "current_port": hw.port or self._arduino_port,
+                "current_baudrate": self._arduino_baudrate,
+                "mode": hw.mode,
+                "connected": hw.connected,
+                "ultrasonic_threshold_cm": self._ultrasonic_threshold_cm,
+                "buzzer_enabled": self._buzzer_enabled,
+            }
+
+    def configure_hardware(
+        self,
+        *,
+        mode: Literal["serial", "simulated"],
+        port: str,
+        baudrate: int,
+        ultrasonic_threshold_cm: float,
+        buzzer_enabled: bool,
+        db: Session,
+    ) -> HardwareConfigureResponse:
+        """Validate, persist, and dynamically reconfigure hardware bridge."""
+        clean_port = (port or "").strip()
+        if mode == "serial" and not clean_port:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Gerçek Arduino modu için geçerli bir seri port seçilmelidir.",
+            )
+
+        effective_port = "SIMULATED" if mode == "simulated" else clean_port
+        old_bridge = self.hardware_bridge
+        new_bridge = create_hardware_bridge(
+            port=effective_port,
+            baudrate=baudrate,
+            demo_mode=(mode == "simulated"),
+            total_slots=self._total_capacity,
+        )
+        new_bridge.connect()
+        self.hardware_bridge = new_bridge
+        old_bridge.disconnect()
+
+        with self._state_lock:
+            self._arduino_port = clean_port or self._arduino_port
+            self._arduino_baudrate = int(baudrate)
+            self._ultrasonic_threshold_cm = float(ultrasonic_threshold_cm)
+            self._buzzer_enabled = bool(buzzer_enabled)
+            if mode == "serial":
+                self._demo_mode = False
+
+        settings_to_persist = [
+            SystemSettingCreate(key="hardware_mode", value=mode, value_type="string"),
+            SystemSettingCreate(
+                key="arduino_port",
+                value=clean_port or "SIMULATED",
+                value_type="string",
+            ),
+            SystemSettingCreate(
+                key="arduino_baudrate", value=str(baudrate), value_type="int"
+            ),
+            SystemSettingCreate(
+                key="ultrasonic_threshold_cm",
+                value=f"{float(ultrasonic_threshold_cm):.1f}",
+                value_type="float",
+            ),
+            SystemSettingCreate(
+                key="buzzer_enabled",
+                value="true" if buzzer_enabled else "false",
+                value_type="bool",
+            ),
+        ]
+        for item in settings_to_persist:
+            repository.upsert_setting(db, item)
+
+        spots = repository.list_parking_spots(db)
+        free_count = max(0, self._total_capacity - sum(1 for s in spots if s.is_occupied))
+        self.hardware_bridge.send_status(
+            free=free_count,
+            total=self._total_capacity,
+            buzzer="BEEP" if buzzer_enabled else None,
+        )
+        self._schedule_ws_broadcast()
+
+        hw = self.hardware_bridge.get_telemetry()
+        return HardwareConfigureResponse(
+            mode=hw.mode,
+            connected=hw.connected,
+            port=hw.port or (clean_port if mode == "serial" else "SIMULATED"),
+            baudrate=self._arduino_baudrate,
+            ultrasonic_threshold_cm=self._ultrasonic_threshold_cm,
+            buzzer_enabled=self._buzzer_enabled,
+            message=(
+                f"Donanım {hw.mode} moduna geçirildi ({hw.port or 'SIMULATED'}, {baudrate} bps)."
+            ),
+        )
+
+    def apply_runtime_settings(
+        self,
+        settings_map: dict[str, str],
+        *,
+        broadcast: bool = True,
+    ) -> None:
+        """Apply vision and system threshold settings to live components."""
+        if "occupancy_threshold" in settings_map:
+            try:
+                threshold = float(settings_map["occupancy_threshold"])
+                if 0.05 <= threshold <= 0.95:
+                    self.detector.occupancy_threshold = threshold
+                    self.detector.hysteresis_delta = min(
+                        self.detector.hysteresis_delta, round(threshold * 0.25, 4)
+                    )
+            except ValueError:
+                pass
+
+        if "debounce_frames" in settings_map:
+            try:
+                frames = int(settings_map["debounce_frames"])
+                if 1 <= frames <= 30:
+                    self.detector.debouncer.required_frames = frames
+            except ValueError:
+                pass
+
+        if "camera_analysis_fps" in settings_map:
+            try:
+                fps = int(settings_map["camera_analysis_fps"])
+                if 1 <= fps <= 30:
+                    with self._state_lock:
+                        self._analysis_fps = fps
+            except ValueError:
+                pass
+
+        if "ultrasonic_threshold_cm" in settings_map:
+            try:
+                dist = float(settings_map["ultrasonic_threshold_cm"])
+                if 2.0 <= dist <= 400.0:
+                    with self._state_lock:
+                        self._ultrasonic_threshold_cm = dist
+            except ValueError:
+                pass
+
+        if "buzzer_enabled" in settings_map:
+            raw_buzzer = settings_map["buzzer_enabled"].strip().lower()
+            if raw_buzzer in {"true", "false"}:
+                with self._state_lock:
+                    self._buzzer_enabled = raw_buzzer == "true"
+
+        if "arduino_port" in settings_map and settings_map["arduino_port"].strip():
+            with self._state_lock:
+                self._arduino_port = settings_map["arduino_port"].strip()
+
+        if "arduino_baudrate" in settings_map:
+            try:
+                baud = int(settings_map["arduino_baudrate"])
+                if 1200 <= baud <= 115200:
+                    with self._state_lock:
+                        self._arduino_baudrate = baud
+            except ValueError:
+                pass
+
+        if broadcast:
+            self._schedule_ws_broadcast()

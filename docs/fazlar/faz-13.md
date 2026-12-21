@@ -22,6 +22,6 @@
 - Backend ayar doğrulama ve dinamik yeniden yapılandırma testleri
 
 ## Kabul Kriterleri
-- [ ] Kamera kaynağı değiştirildiğinde sayfa yenilenmeden canlı akış yeni kaynağa geçiyor.
-- [ ] Geçersiz/güvensiz kamera URL'si girildiğinde backend reddediyor ve UI anlaşılır hata gösteriyor.
-- [ ] Ayarlar veritabanında kalıcı olarak saklanıyor.
+- [x] Kamera kaynağı değiştirildiğinde sayfa yenilenmeden canlı akış yeni kaynağa geçiyor.
+- [x] Geçersiz/güvensiz kamera URL'si girildiğinde backend reddediyor ve UI anlaşılır hata gösteriyor.
+- [x] Ayarlar veritabanında kalıcı olarak saklanıyor.

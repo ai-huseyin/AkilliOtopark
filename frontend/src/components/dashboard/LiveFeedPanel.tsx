@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { apiClient, getApiBaseUrl } from "../../services/apiClient";
 import { Badge, Button, Card, CardHeader, ErrorState, Skeleton, useToast } from "../ui";
 
@@ -30,6 +30,12 @@ export const LiveFeedPanel: React.FC<LiveFeedPanelProps> = ({
   const [imgLoaded, setImgLoaded] = useState<boolean>(false);
   const [imgError, setImgError] = useState<boolean>(false);
   const [switchingDemo, setSwitchingDemo] = useState<boolean>(false);
+
+  useEffect(() => {
+    setImgLoaded(false);
+    setImgError(false);
+    setStreamKey((prev) => prev + 1);
+  }, [sourceType]);
 
   const streamUrl = useMemo(() => {
     const base = getApiBaseUrl();

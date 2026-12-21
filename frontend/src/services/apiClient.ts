@@ -20,6 +20,16 @@ import type {
   NotificationListOut,
 } from "../types/notifications";
 import type { SpotCode } from "../types/roi";
+import type {
+  CameraSourceResponse,
+  CameraSourceType,
+  CameraValidateResponse,
+  HardwareConfigureRequest,
+  HardwareConfigureResponse,
+  HardwarePortsOut,
+  SettingsListOut,
+  SystemSettingInput,
+} from "../types/settings";
 
 const TOKEN_STORAGE_KEY = "ai_park_api_token";
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -221,6 +231,34 @@ export const apiClient = {
   markAllNotificationsRead: () =>
     request<MarkAllReadResponse>("/api/notifications/read-all", {
       method: "POST",
+    }),
+
+  getSettings: () => request<SettingsListOut>("/api/settings"),
+
+  updateSettings: (settings: SystemSettingInput[]) =>
+    request<SettingsListOut>("/api/settings", {
+      method: "PUT",
+      body: { settings },
+    }),
+
+  validateCameraSource: (sourceType: CameraSourceType, sourceUrl: string) =>
+    request<CameraValidateResponse>("/api/camera/validate", {
+      method: "POST",
+      body: { source_type: sourceType, source_url: sourceUrl },
+    }),
+
+  switchCameraSource: (sourceType: CameraSourceType, sourceUrl: string) =>
+    request<CameraSourceResponse>("/api/camera/source", {
+      method: "POST",
+      body: { source_type: sourceType, source_url: sourceUrl },
+    }),
+
+  getHardwarePorts: () => request<HardwarePortsOut>("/api/hardware/ports"),
+
+  configureHardware: (payload: HardwareConfigureRequest) =>
+    request<HardwareConfigureResponse>("/api/hardware/configure", {
+      method: "POST",
+      body: payload,
     }),
 
   downloadAnalyticsExport: async (params: {
