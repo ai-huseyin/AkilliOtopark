@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import csv
 import io
 import json
@@ -15,7 +16,12 @@ from app.core.config import PARKING_SLOTS
 from app.core.database import get_db
 from app.core.rate_limit import limiter
 from app.ml.predictor import OccupancyPredictor
-from app.schemas.api import AnalyticsSummaryOut, SpotSummaryOut
+from app.schemas.api import (
+    AnalyticsSummaryOut,
+    AnalyticsTrendsOut,
+    SpotSummaryOut,
+    TrendPointOut,
+)
 from app.schemas.ml import PredictionResponse, RetrainResponse
 from app.services import repository
 
@@ -65,12 +71,24 @@ async def retrain_predictor(
     return result
 
 
+_DANGEROUS_CSV_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
+
+
 def _sanitize_csv_cell(value: object) -> str:
     """Prevent CSV formula injection in exported spreadsheets."""
     text = "" if value is None else str(value)
-    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+    if text.startswith(_DANGEROUS_CSV_PREFIXES) or text.lstrip().startswith(("=", "+", "-", "@")):
         return f"'{text}"
     return text
+
+
+def _ensure_utc(dt: datetime | None) -> datetime | None:
+    """Ensure datetime is timezone-aware in UTC."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 @router.get("/summary", response_model=AnalyticsSummaryOut)
@@ -115,6 +133,7 @@ async def get_analytics_summary(
                 spot_code=code,
                 is_occupied=bool(spot_obj.is_occupied) if spot_obj else False,
                 total_events=len(spot_logs),
+                enter_events=sum(1 for log in spot_logs if log.event_type == "ENTER"),
                 avg_duration_seconds=spot_avg,
             )
         )
@@ -132,63 +151,213 @@ async def get_analytics_summary(
     )
 
 
-@router.get("/export")
-@limiter.limit("30/minute")
-async def export_analytics(
-    request: Request,
-    format: Literal["csv", "json"] = Query(default="csv"),
-    limit: int = Query(default=200, ge=1, le=1000),
-    db: Session = Depends(get_db),
-) -> Response:
-    """Export occupancy logs in CSV or JSON format."""
-    _ = request
-    logs = repository.list_occupancy_logs(db, limit=limit)
+def _downsample_indices(total: int, max_points: int = 48) -> list[int]:
+    """Select evenly spaced indices while preserving first and last items."""
+    if total <= max_points:
+        return list(range(total))
+    step = (total - 1) / float(max_points - 1)
+    indices = [round(i * step) for i in range(max_points)]
+    indices[0] = 0
+    indices[-1] = total - 1
+    return sorted(set(indices))
 
-    if format == "json":
-        payload = [
-            {
-                "id": log.id,
-                "spot_code": log.spot_code,
-                "event_type": log.event_type,
-                "occupied_count": log.occupied_count,
-                "duration_seconds": log.duration_seconds,
-                "source": log.source,
-                "created_at": log.created_at.isoformat(),
-            }
-            for log in logs
-        ]
+
+@router.get("/trends", response_model=AnalyticsTrendsOut)
+@limiter.limit("120/minute")
+async def get_analytics_trends(
+    request: Request,
+    range: Literal["1h", "today", "7d"] = Query(default="1h"),
+    db: Session = Depends(get_db),
+) -> AnalyticsTrendsOut:
+    """Return time-series occupancy trend points for 1h, today, or 7d."""
+    _ = request
+    now = datetime.now(timezone.utc)
+    if range == "1h":
+        start_at = now - timedelta(hours=1)
+        label_fmt = "%H:%M"
+    elif range == "today":
+        start_at = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        label_fmt = "%H:%M"
+    else:
+        start_at = now - timedelta(days=7)
+        label_fmt = "%d.%m %H:%M"
+
+    snapshots = list(
+        reversed(
+            repository.list_telemetry_snapshots(
+                db, start_at=start_at, end_at=now, limit=2000
+            )
+        )
+    )
+    total_capacity = max(1, len(PARKING_SLOTS))
+    points: list[TrendPointOut] = []
+
+    if snapshots:
+        indices = _downsample_indices(len(snapshots), max_points=48)
+        for idx in indices:
+            snap = snapshots[idx]
+            ts = _ensure_utc(snap.created_at) or now
+            occ = max(0, min(total_capacity, int(snap.occupied_count)))
+            free = max(0, total_capacity - occ)
+            rate = round((occ / float(total_capacity)) * 100.0, 1)
+            points.append(
+                TrendPointOut(
+                    timestamp=ts.isoformat(),
+                    label=ts.strftime(label_fmt),
+                    occupied_count=occ,
+                    free_count=free,
+                    occupancy_rate=rate,
+                )
+            )
+        return AnalyticsTrendsOut(
+            range=range,
+            points=points,
+            total_snapshots=len(snapshots),
+            has_data=True,
+        )
+
+    logs = list(
+        reversed(
+            repository.list_occupancy_logs(
+                db, start_at=start_at, end_at=now, limit=500
+            )
+        )
+    )
+    if logs:
+        indices = _downsample_indices(len(logs), max_points=48)
+        for idx in indices:
+            log = logs[idx]
+            ts = _ensure_utc(log.created_at) or now
+            occ = max(0, min(total_capacity, int(log.occupied_count)))
+            free = max(0, total_capacity - occ)
+            rate = round((occ / float(total_capacity)) * 100.0, 1)
+            points.append(
+                TrendPointOut(
+                    timestamp=ts.isoformat(),
+                    label=ts.strftime(label_fmt),
+                    occupied_count=occ,
+                    free_count=free,
+                    occupancy_rate=rate,
+                )
+            )
+        return AnalyticsTrendsOut(
+            range=range,
+            points=points,
+            total_snapshots=len(logs),
+            has_data=True,
+        )
+
+    return AnalyticsTrendsOut(
+        range=range,
+        points=[],
+        total_snapshots=0,
+        has_data=False,
+    )
+
+
+def _build_export_response(
+    records: list[dict[str, object]],
+    columns: list[str],
+    filename_stem: str,
+    fmt: Literal["csv", "json"],
+) -> Response:
+    """Serialize export records into sanitized CSV or JSON response."""
+    if fmt == "json":
         return Response(
-            content=json.dumps(payload, indent=2),
+            content=json.dumps(records, indent=2),
             media_type="application/json",
             headers={
-                "Content-Disposition": 'attachment; filename="aipark-analytics.json"',
+                "Content-Disposition": f'attachment; filename="{filename_stem}.json"',
                 "Cache-Control": "no-store",
             },
         )
 
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(
-        ["id", "spot_code", "event_type", "occupied_count", "duration_seconds", "source", "created_at"]
-    )
-    for log in logs:
-        writer.writerow(
-            [
-                _sanitize_csv_cell(log.id),
-                _sanitize_csv_cell(log.spot_code),
-                _sanitize_csv_cell(log.event_type),
-                _sanitize_csv_cell(log.occupied_count),
-                _sanitize_csv_cell(log.duration_seconds),
-                _sanitize_csv_cell(log.source),
-                _sanitize_csv_cell(log.created_at.isoformat()),
-            ]
-        )
+    writer.writerow(columns)
+    for row in records:
+        writer.writerow([_sanitize_csv_cell(row.get(col)) for col in columns])
 
     return Response(
         content=buffer.getvalue(),
         media_type="text/csv; charset=utf-8",
         headers={
-            "Content-Disposition": 'attachment; filename="aipark-analytics.csv"',
+            "Content-Disposition": f'attachment; filename="{filename_stem}.csv"',
             "Cache-Control": "no-store",
         },
     )
+
+
+@router.get("/export")
+@limiter.limit("30/minute")
+async def export_analytics(
+    request: Request,
+    format: Literal["csv", "json"] = Query(default="csv"),
+    dataset: Literal["logs", "snapshots"] = Query(default="logs"),
+    start_date: datetime | None = Query(default=None),
+    end_date: datetime | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=5000),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Export occupancy logs or telemetry snapshots in CSV or JSON format."""
+    _ = request
+    start_utc = _ensure_utc(start_date)
+    end_utc = _ensure_utc(end_date)
+    if start_utc is not None and end_utc is not None and start_utc > end_utc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="start_date cannot be after end_date",
+        )
+
+    if dataset == "snapshots":
+        snapshots = repository.list_telemetry_snapshots(
+            db, start_at=start_utc, end_at=end_utc, limit=limit
+        )
+        records: list[dict[str, object]] = [
+            {
+                "id": snap.id,
+                "occupied_count": snap.occupied_count,
+                "free_count": snap.free_count,
+                "barrier_state": snap.barrier_state,
+                "ultrasonic_cm": snap.ultrasonic_cm,
+                "fps": snap.fps,
+                "created_at": snap.created_at.isoformat(),
+            }
+            for snap in snapshots
+        ]
+        columns = [
+            "id",
+            "occupied_count",
+            "free_count",
+            "barrier_state",
+            "ultrasonic_cm",
+            "fps",
+            "created_at",
+        ]
+        return _build_export_response(records, columns, "aipark-snapshots", format)
+
+    logs = repository.list_occupancy_logs(
+        db, start_at=start_utc, end_at=end_utc, limit=limit
+    )
+    records = [
+        {
+            "id": log.id,
+            "spot_code": log.spot_code,
+            "event_type": log.event_type,
+            "occupied_count": log.occupied_count,
+            "duration_seconds": log.duration_seconds,
+            "source": log.source,
+            "created_at": log.created_at.isoformat(),
+        }
+        for log in logs
+    ]
+    columns = [
+        "id",
+        "spot_code",
+        "event_type",
+        "occupied_count",
+        "duration_seconds",
+        "source",
+        "created_at",
+    ]
+    return _build_export_response(records, columns, "aipark-analytics", format)

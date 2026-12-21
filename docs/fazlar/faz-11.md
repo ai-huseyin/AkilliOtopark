@@ -22,6 +22,6 @@
 - Backend CSV/JSON export sanitizer ve testleri
 
 ## Kabul Kriterleri
-- [ ] Grafikler mobil ve masaüstünde taşmadan responsive çiziliyor.
-- [ ] CSV dışa aktarmada formül enjeksiyonu (CSV injection) engellenmiş durumda.
-- [ ] Boş veri setinde arayüz kırılmıyor, temiz `EmptyState` gösteriyor.
+- [x] Grafikler mobil ve masaüstünde taşmadan responsive çiziliyor.
+- [x] CSV dışa aktarmada formül enjeksiyonu (CSV injection) engellenmiş durumda.
+- [x] Boş veri setinde arayüz kırılmıyor, temiz `EmptyState` gösteriyor.

@@ -4,6 +4,15 @@ import type {
   DemoModeResponse,
   SpotOverrideResponse,
 } from "../types/telemetry";
+import type {
+  AnalyticsSummaryOut,
+  AnalyticsTrendsOut,
+  ExportDataset,
+  ExportFormat,
+  PredictionResponse,
+  RetrainResponse,
+  TrendRange,
+} from "../types/analytics";
 import type { SpotCode } from "../types/roi";
 
 const TOKEN_STORAGE_KEY = "ai_park_api_token";
@@ -158,4 +167,69 @@ export const apiClient = {
       method: "POST",
       body: { is_occupied: isOccupied },
     }),
+
+  getAnalyticsSummary: () =>
+    request<AnalyticsSummaryOut>("/api/analytics/summary"),
+
+  getAnalyticsTrends: (range: TrendRange) =>
+    request<AnalyticsTrendsOut>(`/api/analytics/trends?range=${range}`),
+
+  getPrediction: () =>
+    request<PredictionResponse>("/api/analytics/predict"),
+
+  retrainModel: () =>
+    request<RetrainResponse>("/api/analytics/predict/retrain", {
+      method: "POST",
+    }),
+
+  downloadAnalyticsExport: async (params: {
+    format: ExportFormat;
+    dataset: ExportDataset;
+    startDate?: string;
+    endDate?: string;
+    limit?: number;
+  }): Promise<{ blob: Blob; filename: string }> => {
+    const search = new URLSearchParams({
+      format: params.format,
+      dataset: params.dataset,
+      limit: String(params.limit ?? 500),
+    });
+    if (params.startDate) {
+      search.set("start_date", `${params.startDate}T00:00:00Z`);
+    }
+    if (params.endDate) {
+      search.set("end_date", `${params.endDate}T23:59:59Z`);
+    }
+
+    const headers = new Headers();
+    const token = getApiToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+
+    const url = `${getApiBaseUrl()}/api/analytics/export?${search.toString()}`;
+    const response = await fetch(url, { method: "GET", headers });
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try {
+        const errJson = (await response.json()) as { detail?: string };
+        detail = errJson.detail || detail;
+      } catch {
+        // Ignore non-JSON error body
+      }
+      throw new ApiError(response.status, detail, detail);
+    }
+
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const match = disposition.match(/filename="([^"]+)"/);
+    const fallbackName =
+      params.dataset === "snapshots"
+        ? `aipark-snapshots.${params.format}`
+        : `aipark-analytics.${params.format}`;
+
+    return {
+      blob: await response.blob(),
+      filename: match?.[1] ?? fallbackName,
+    };
+  },
 };

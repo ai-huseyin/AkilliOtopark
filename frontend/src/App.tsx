@@ -1,8 +1,8 @@
 import { AppShell } from "./components/layout/AppShell";
 import { ToastProvider } from "./components/ui";
-import { AnalyticsView } from "./components/views/AnalyticsView";
 import { NotificationsView } from "./components/views/NotificationsView";
 import { SettingsView } from "./components/views/SettingsView";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 
 export default function App() {
@@ -16,7 +16,7 @@ export default function App() {
                 <DashboardPage telemetry={telemetry} onOpenRoi={onOpenRoi} />
               );
             case "analytics":
-              return <AnalyticsView />;
+              return <AnalyticsPage />;
             case "notifications":
               return <NotificationsView />;
             case "settings":

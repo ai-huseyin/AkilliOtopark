@@ -119,6 +119,7 @@ class SpotSummaryOut(StrictSchema):
     spot_code: str
     is_occupied: bool
     total_events: int = Field(ge=0)
+    enter_events: int = Field(default=0, ge=0)
     avg_duration_seconds: float | None = Field(default=None, ge=0.0)
 
 
@@ -149,3 +150,22 @@ class AnalyticsSummaryOut(StrictSchema):
     occupancy_rate: float = Field(ge=0.0, le=100.0)
     snapshot_count: int = Field(ge=0)
     spots: list[SpotSummaryOut]
+
+
+class TrendPointOut(StrictSchema):
+    """Single time-series point for occupancy trend chart."""
+
+    timestamp: str
+    label: str
+    occupied_count: int = Field(ge=0, le=4)
+    free_count: int = Field(ge=0, le=4)
+    occupancy_rate: float = Field(ge=0.0, le=100.0)
+
+
+class AnalyticsTrendsOut(StrictSchema):
+    """Time-series occupancy trend response for 1h / today / 7d ranges."""
+
+    range: Literal["1h", "today", "7d"]
+    points: list[TrendPointOut]
+    total_snapshots: int = Field(ge=0)
+    has_data: bool

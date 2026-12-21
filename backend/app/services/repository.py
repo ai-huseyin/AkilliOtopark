@@ -62,12 +62,18 @@ def list_occupancy_logs(
     db: Session,
     *,
     spot_code: str | None = None,
+    start_at: datetime | None = None,
+    end_at: datetime | None = None,
     limit: int = 100,
 ) -> list[OccupancyLog]:
-    """List recent occupancy logs, optionally filtered by spot code."""
+    """List recent occupancy logs, optionally filtered by spot code and date range."""
     stmt = select(OccupancyLog).order_by(desc(OccupancyLog.created_at), desc(OccupancyLog.id))
     if spot_code is not None:
         stmt = stmt.where(OccupancyLog.spot_code == spot_code)
+    if start_at is not None:
+        stmt = stmt.where(OccupancyLog.created_at >= start_at)
+    if end_at is not None:
+        stmt = stmt.where(OccupancyLog.created_at <= end_at)
     stmt = stmt.limit(limit)
     return list(db.scalars(stmt).all())
 
@@ -163,11 +169,20 @@ def create_telemetry_snapshot(
     return snapshot
 
 
-def list_telemetry_snapshots(db: Session, limit: int = 120) -> list[TelemetrySnapshot]:
-    """List recent telemetry snapshots ordered newest first."""
-    stmt = (
-        select(TelemetrySnapshot)
-        .order_by(desc(TelemetrySnapshot.created_at), desc(TelemetrySnapshot.id))
-        .limit(limit)
+def list_telemetry_snapshots(
+    db: Session,
+    *,
+    start_at: datetime | None = None,
+    end_at: datetime | None = None,
+    limit: int = 120,
+) -> list[TelemetrySnapshot]:
+    """List recent telemetry snapshots ordered newest first, with optional date filter."""
+    stmt = select(TelemetrySnapshot).order_by(
+        desc(TelemetrySnapshot.created_at), desc(TelemetrySnapshot.id)
     )
+    if start_at is not None:
+        stmt = stmt.where(TelemetrySnapshot.created_at >= start_at)
+    if end_at is not None:
+        stmt = stmt.where(TelemetrySnapshot.created_at <= end_at)
+    stmt = stmt.limit(limit)
     return list(db.scalars(stmt).all())
