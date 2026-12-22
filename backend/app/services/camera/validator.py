@@ -2,7 +2,10 @@
 
 import ipaddress
 import re
-from urllib.parse import urlparse
+import socket
+from urllib.parse import urljoin, urlparse
+
+import httpx
 
 ALLOWED_URL_SCHEMES: frozenset[str] = frozenset({"http", "https", "rtsp"})
 MIN_USB_INDEX = 0
@@ -21,6 +24,58 @@ _HOSTNAME_LABEL_RE = re.compile(r"^[a-zA-Z0-9](?:[a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])
 
 class CameraValidationError(ValueError):
     """Raised when a camera URL, scheme, host, or USB index fails security validation."""
+
+
+def _resolve_and_validate_hostname(hostname: str, port: int | None) -> None:
+    """Resolve hostname via DNS and verify all returned IPs pass SSRF checks."""
+    try:
+        addr_infos = socket.getaddrinfo(
+            hostname,
+            port or 80,
+            type=socket.SOCK_STREAM,
+        )
+    except socket.gaierror:
+        # Offline / mDNS hostnames may not resolve in isolated environments
+        return
+
+    for info in addr_infos:
+        sockaddr = info[4]
+        if not sockaddr:
+            continue
+        raw_ip = str(sockaddr[0]).split("%", 1)[0]
+        try:
+            ip_obj = ipaddress.ip_address(raw_ip)
+        except ValueError:
+            continue
+        _validate_ip_address(ip_obj)
+
+
+def validate_http_redirects(
+    url: str,
+    *,
+    max_redirects: int = 3,
+    timeout_sec: float = 3.0,
+) -> str:
+    """Verify HTTP(S) camera URL does not redirect to an SSRF-blocked destination."""
+    current = validate_camera_url(url, allowed_schemes=frozenset({"http", "https"}))
+    with httpx.Client(follow_redirects=False, timeout=timeout_sec) as client:
+        for _ in range(max_redirects):
+            try:
+                resp = client.head(current)
+            except httpx.HTTPError:
+                return current
+            if resp.status_code not in {301, 302, 303, 307, 308}:
+                return current
+            location = resp.headers.get("location")
+            if not location:
+                return current
+            next_url = urljoin(current, location)
+            current = validate_camera_url(
+                next_url, allowed_schemes=frozenset({"http", "https"})
+            )
+    raise CameraValidationError(
+        f"Exceeded maximum HTTP redirects ({max_redirects}) for camera URL."
+    )
 
 
 def _is_valid_hostname(hostname: str) -> bool:
@@ -110,6 +165,7 @@ def validate_camera_url(
     except ValueError:
         if not _is_valid_hostname(hostname_lower):
             raise CameraValidationError(f"Invalid camera hostname '{hostname}'.")
+        _resolve_and_validate_hostname(hostname_lower, port)
     else:
         _validate_ip_address(ip_obj)
 

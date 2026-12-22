@@ -23,6 +23,7 @@ BridgeMode = Literal["serial", "simulated"]
 
 VALID_BARRIER_STATES: frozenset[str] = frozenset({"OPEN", "CLOSED", "MOVING", "UNKNOWN"})
 GATE_TRIGGER_THRESHOLD_CM = 15.0
+MAX_SERIAL_LINE_LENGTH = 512
 
 
 @dataclass(slots=True)
@@ -73,9 +74,11 @@ def parse_telemetry_line(raw_line: str) -> dict[str, Any] | None:
     """Parse a single newline-delimited JSON telemetry line from Arduino.
 
     Returns a normalized dict with ``dist_cm``, ``barrier``, and ``gate_trigger``
-    or ``None`` if the line is empty, partial, or malformed. Never raises.
+    or ``None`` if the line is empty, oversized, partial, or malformed. Never raises.
     """
     if not isinstance(raw_line, str):
+        return None
+    if len(raw_line) > MAX_SERIAL_LINE_LENGTH:
         return None
     cleaned = raw_line.strip()
     if not cleaned or not cleaned.startswith("{") or not cleaned.endswith("}"):
@@ -401,7 +404,10 @@ class SerialArduinoBridge(BaseHardwareBridge):
             if ser is None:
                 break
             try:
-                raw_bytes = ser.readline()
+                try:
+                    raw_bytes = ser.readline(MAX_SERIAL_LINE_LENGTH + 1)
+                except TypeError:
+                    raw_bytes = ser.readline()
             except (SerialException, OSError) as exc:
                 with self._lock:
                     try:
@@ -420,9 +426,15 @@ class SerialArduinoBridge(BaseHardwareBridge):
                 continue
 
             if isinstance(raw_bytes, bytes):
+                if len(raw_bytes) > MAX_SERIAL_LINE_LENGTH:
+                    logger.warning("Discarded oversized serial telemetry line")
+                    continue
                 line = raw_bytes.decode("utf-8", errors="ignore")
             else:
                 line = str(raw_bytes)
+                if len(line) > MAX_SERIAL_LINE_LENGTH:
+                    logger.warning("Discarded oversized serial telemetry line")
+                    continue
 
             parsed = parse_telemetry_line(line)
             if parsed is None:

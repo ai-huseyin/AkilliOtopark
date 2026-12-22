@@ -2,11 +2,17 @@
 
 import json
 import logging
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 import re
 from datetime import datetime, timezone
 from typing import Any
 
 _SENSITIVE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(r"((?:https?|rtsp)://)([^:@/\s]+):([^@/\s]+)@", re.IGNORECASE),
+        r"\1***:***@",
+    ),
     (
         re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE),
         r"\1***REDACTED***",
@@ -86,16 +92,42 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False, default=str)
 
 
-def setup_logging(level: str = "INFO") -> logging.Logger:
-    """Configure root and application loggers with JSON output."""
+def setup_logging(
+    level: str = "INFO",
+    *,
+    log_file: Path | str | None = None,
+    max_bytes: int = 5 * 1024 * 1024,
+    backup_count: int = 3,
+) -> logging.Logger:
+    """Configure root and application loggers with JSON output and log rotation."""
     root_logger = logging.getLogger()
     root_logger.setLevel(getattr(logging, level.upper(), logging.INFO))
 
     # Avoid duplicate handlers when reloaded
     root_logger.handlers.clear()
 
-    handler = logging.StreamHandler()
-    handler.setFormatter(JsonFormatter())
-    root_logger.addHandler(handler)
+    formatter = JsonFormatter()
+    stream_handler = logging.StreamHandler()
+    stream_handler.setFormatter(formatter)
+    root_logger.addHandler(stream_handler)
+
+    target_log = (
+        Path(log_file)
+        if log_file is not None
+        else Path(__file__).resolve().parents[3] / "data" / "logs" / "aipark.log"
+    )
+    try:
+        target_log.parent.mkdir(parents=True, exist_ok=True)
+        file_handler = RotatingFileHandler(
+            target_log,
+            maxBytes=max_bytes,
+            backupCount=backup_count,
+            encoding="utf-8",
+        )
+        file_handler.setFormatter(formatter)
+        root_logger.addHandler(file_handler)
+    except OSError:
+        # Keep stream logging active even if filesystem is read-only
+        pass
 
     return logging.getLogger("aipark")

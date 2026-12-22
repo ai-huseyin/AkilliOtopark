@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import cast
+import asyncio
+from typing import AsyncIterator, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.rate_limit import limiter
 from app.core.security import require_api_token
@@ -32,6 +34,10 @@ def _get_orchestrator(request: Request) -> ParkingOrchestrator:
     return cast(ParkingOrchestrator, orchestrator)
 
 
+_mjpeg_lock = asyncio.Lock()
+_active_mjpeg_streams = 0
+
+
 @router.get("/stream")
 @limiter.limit("60/minute")
 async def stream_camera_mjpeg(
@@ -39,9 +45,29 @@ async def stream_camera_mjpeg(
     overlay: bool = True,
 ) -> StreamingResponse:
     """Stream live SCADA-annotated MJPEG frames via multipart/x-mixed-replace."""
+    global _active_mjpeg_streams
     orchestrator = _get_orchestrator(request)
+    max_streams = get_settings().max_mjpeg_connections
+
+    async with _mjpeg_lock:
+        if _active_mjpeg_streams >= max_streams:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many concurrent MJPEG stream connections",
+            )
+        _active_mjpeg_streams += 1
+
+    async def _guarded_stream() -> AsyncIterator[bytes]:
+        global _active_mjpeg_streams
+        try:
+            async for chunk in orchestrator.generate_mjpeg_stream(overlay=overlay):
+                yield chunk
+        finally:
+            async with _mjpeg_lock:
+                _active_mjpeg_streams = max(0, _active_mjpeg_streams - 1)
+
     return StreamingResponse(
-        orchestrator.generate_mjpeg_stream(overlay=overlay),
+        _guarded_stream(),
         media_type="multipart/x-mixed-replace; boundary=frame",
         headers={
             "Cache-Control": "no-store, no-cache, must-revalidate",

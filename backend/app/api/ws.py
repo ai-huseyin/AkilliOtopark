@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import cast
 
@@ -15,6 +16,8 @@ from app.services.orchestrator import ParkingOrchestrator, TelemetryConnectionMa
 logger = logging.getLogger("aipark.api.ws")
 
 router = APIRouter(tags=["websocket"])
+
+MAX_WS_MESSAGE_BYTES = 1024
 
 
 @router.websocket("/ws/telemetry")
@@ -40,7 +43,11 @@ async def websocket_telemetry(
         await websocket.close(code=status.WS_1011_INTERNAL_ERROR, reason="Service unavailable")
         return
 
-    await ws_manager.connect(websocket)
+    accepted = await ws_manager.connect(websocket, max_connections=settings.max_ws_connections)
+    if not accepted:
+        await websocket.close(code=status.WS_1013_TRY_AGAIN_LATER, reason="Too many connections")
+        return
+
     try:
         with SessionLocal() as db:
             initial_state = orchestrator.get_dashboard_state(db)
@@ -50,8 +57,35 @@ async def websocket_telemetry(
 
         while True:
             message = await websocket.receive_text()
-            if message.strip().lower() == "ping":
+            if len(message.encode("utf-8")) > MAX_WS_MESSAGE_BYTES:
+                await websocket.send_json(
+                    {"type": "error", "detail": "Message size limit exceeded"}
+                )
+                await websocket.close(
+                    code=status.WS_1009_MESSAGE_TOO_BIG,
+                    reason="Message too big",
+                )
+                break
+
+            stripped = message.strip()
+            if stripped.lower() == "ping":
                 await websocket.send_json({"type": "pong"})
+                continue
+
+            try:
+                parsed = json.loads(stripped)
+            except json.JSONDecodeError:
+                await websocket.send_json(
+                    {"type": "error", "detail": "Invalid JSON message"}
+                )
+                continue
+
+            if isinstance(parsed, dict) and parsed.get("type") == "ping":
+                await websocket.send_json({"type": "pong"})
+            else:
+                await websocket.send_json(
+                    {"type": "error", "detail": "Unsupported WebSocket message"}
+                )
     except WebSocketDisconnect:
         pass
     except Exception:

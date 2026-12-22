@@ -6,10 +6,16 @@ import json
 
 from fastapi.testclient import TestClient
 
+from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.main import app
 from app.services import repository
 from app.services.vision.roi_manager import DEFAULT_ROI_POLYGONS
+
+
+def _auth_headers() -> dict[str, str]:
+    token = get_settings().api_token
+    return {"Authorization": f"Bearer {token}"}
 
 
 def _valid_rois_payload() -> dict[str, object]:
@@ -44,7 +50,7 @@ def test_put_roi_persists_to_db_and_updates_detector_immediately() -> None:
         initial_stream_running = app.state.stream_manager.is_running
         initial_version = app.state.roi_manager.version
 
-        put_resp = client.put("/api/roi", json=payload)
+        put_resp = client.put("/api/roi", json=payload, headers=_auth_headers())
         assert put_resp.status_code == 200
         data = put_resp.json()
 
@@ -64,7 +70,7 @@ def test_put_roi_persists_to_db_and_updates_detector_immediately() -> None:
             ]
 
         # Reset back to defaults so shared DB stays clean
-        reset_resp = client.post("/api/roi/reset")
+        reset_resp = client.post("/api/roi/reset", headers=_auth_headers())
         assert reset_resp.status_code == 200
         reset_data = reset_resp.json()
         assert reset_data["rois"]["P1"] == [list(pt) for pt in DEFAULT_ROI_POLYGONS["P1"]]
@@ -72,36 +78,37 @@ def test_put_roi_persists_to_db_and_updates_detector_immediately() -> None:
 
 def test_put_roi_rejects_invalid_coordinates_with_422() -> None:
     """Out-of-range (< 0 or > 1), missing vertices, > 8 vertices, and missing spots return 422."""
+    headers = _auth_headers()
     with TestClient(app) as client:
         # Coordinate > 1.0
         bad_gt_one = _valid_rois_payload()
         bad_gt_one["rois"]["P1"][0] = [1.05, 0.2]  # type: ignore[index]
-        assert client.put("/api/roi", json=bad_gt_one).status_code == 422
+        assert client.put("/api/roi", json=bad_gt_one, headers=headers).status_code == 422
 
         # Coordinate < 0.0
         bad_lt_zero = _valid_rois_payload()
         bad_lt_zero["rois"]["P2"][1] = [0.3, -0.01]  # type: ignore[index]
-        assert client.put("/api/roi", json=bad_lt_zero).status_code == 422
+        assert client.put("/api/roi", json=bad_lt_zero, headers=headers).status_code == 422
 
         # Fewer than 3 vertices
         too_few_pts = _valid_rois_payload()
         too_few_pts["rois"]["P3"] = [[0.5, 0.2], [0.7, 0.2]]  # type: ignore[index]
-        assert client.put("/api/roi", json=too_few_pts).status_code == 422
+        assert client.put("/api/roi", json=too_few_pts, headers=headers).status_code == 422
 
         # More than 8 vertices
         too_many_pts = _valid_rois_payload()
         too_many_pts["rois"]["P4"] = [[0.1 * i, 0.1] for i in range(9)]  # type: ignore[index]
-        assert client.put("/api/roi", json=too_many_pts).status_code == 422
+        assert client.put("/api/roi", json=too_many_pts, headers=headers).status_code == 422
 
         # Missing spot P4
         missing_spot = _valid_rois_payload()
         del missing_spot["rois"]["P4"]  # type: ignore[attr-defined]
-        assert client.put("/api/roi", json=missing_spot).status_code == 422
+        assert client.put("/api/roi", json=missing_spot, headers=headers).status_code == 422
 
         # Extra unknown field forbidden by StrictSchema
         extra_field = _valid_rois_payload()
         extra_field["unexpected"] = True
-        assert client.put("/api/roi", json=extra_field).status_code == 422
+        assert client.put("/api/roi", json=extra_field, headers=headers).status_code == 422
 
 
 def test_camera_snapshot_returns_valid_jpeg() -> None:

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.config import PARKING_SLOTS
 from app.core.database import get_db
 from app.core.rate_limit import limiter
+from app.core.security import require_api_token
 from app.ml.predictor import OccupancyPredictor
 from app.schemas.api import (
     AnalyticsSummaryOut,
@@ -55,6 +56,7 @@ async def predict_occupancy(
 @limiter.limit("10/minute")
 async def retrain_predictor(
     request: Request,
+    _token: str = Depends(require_api_token),
     db: Session = Depends(get_db),
 ) -> RetrainResponse:
     """Manually trigger ML model retraining from database history."""

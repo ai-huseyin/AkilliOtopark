@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getApiToken } from "../../services/apiClient";
 import {
   FrameResolution,
   NormalizedPoint,
@@ -203,9 +204,14 @@ export const RoiCalibrationModal: React.FC<RoiCalibrationModalProps> = ({
     if (!rois) return;
     setSaving(true);
     try {
+      const headers = new Headers({ "Content-Type": "application/json" });
+      const token = getApiToken();
+      if (token) {
+        headers.set("Authorization", `Bearer ${token}`);
+      }
       const response = await fetch(`${apiBaseUrl}/api/roi`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ rois }),
       });
 
@@ -237,8 +243,14 @@ export const RoiCalibrationModal: React.FC<RoiCalibrationModalProps> = ({
     setQuickPlaceMode(false);
     setQuickPoints([]);
     try {
+      const headers = new Headers();
+      const token = getApiToken();
+      if (token) {
+        headers.set("Authorization", `Bearer ${token}`);
+      }
       const response = await fetch(`${apiBaseUrl}/api/roi/reset`, {
         method: "POST",
+        headers,
       });
       if (!response.ok) {
         throw new Error(`Sıfırlama başarısız (HTTP ${response.status})`);

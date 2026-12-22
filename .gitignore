@@ -22,6 +22,8 @@ htmlcov/
 *.sqlite3
 data/*.db
 data/logs/
+roi_config.json
+data/roi_config.json
 
 # Node / Frontend
 node_modules/

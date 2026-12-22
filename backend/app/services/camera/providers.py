@@ -13,7 +13,9 @@ import cv2
 import numpy as np
 
 from app.services.camera.validator import (
+    CameraValidationError,
     validate_camera_url,
+    validate_http_redirects,
     validate_usb_device_index,
 )
 
@@ -63,6 +65,8 @@ class IPWebcamProvider(BaseCameraProvider):
         source_type: str = "ip_webcam",
         open_timeout_ms: int = 5000,
         read_timeout_ms: int = 5000,
+        max_frame_bytes: int = 10 * 1024 * 1024,
+        max_frame_pixels: int = 4096 * 4096,
         base_backoff_sec: float = 0.5,
         max_backoff_sec: float = 15.0,
         backoff_factor: float = 2.0,
@@ -77,6 +81,8 @@ class IPWebcamProvider(BaseCameraProvider):
         self.source_type = source_type
         self.open_timeout_ms = open_timeout_ms
         self.read_timeout_ms = read_timeout_ms
+        self.max_frame_bytes = max_frame_bytes
+        self.max_frame_pixels = max_frame_pixels
         self.base_backoff_sec = base_backoff_sec
         self.max_backoff_sec = max_backoff_sec
         self.backoff_factor = backoff_factor
@@ -99,7 +105,13 @@ class IPWebcamProvider(BaseCameraProvider):
         """Connect to the IP/RTSP stream via OpenCV VideoCapture."""
         self.release()
         try:
-            cap = cv2.VideoCapture(self.url)
+            target_url = self.url
+            if self.source_type == "ip_webcam" and target_url.lower().startswith(
+                ("http://", "https://")
+            ):
+                target_url = validate_http_redirects(target_url)
+
+            cap = cv2.VideoCapture(target_url)
             if hasattr(cv2, "CAP_PROP_OPEN_TIMEOUT_MSEC"):
                 cap.set(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, float(self.open_timeout_ms))
             if hasattr(cv2, "CAP_PROP_READ_TIMEOUT_MSEC"):
@@ -130,6 +142,15 @@ class IPWebcamProvider(BaseCameraProvider):
                 extra={"source_type": self.source_type, "url": self.masked_url},
             )
             return True
+        except CameraValidationError as exc:
+            self._connected = False
+            self._last_error = str(exc)
+            self._schedule_backoff()
+            logger.warning(
+                "IP camera blocked by SSRF/redirect check",
+                extra={"source_type": self.source_type, "url": self.masked_url},
+            )
+            return False
         except Exception as exc:
             self._connected = False
             self._last_error = str(exc)
@@ -156,6 +177,23 @@ class IPWebcamProvider(BaseCameraProvider):
             self._last_error = "Stream read failed or ended"
             self.release()
             self._schedule_backoff()
+            return None
+
+        frame_pixels = int(frame.shape[0]) * int(frame.shape[1])
+        if frame.nbytes > self.max_frame_bytes or frame_pixels > self.max_frame_pixels:
+            self._connected = False
+            self._last_error = "Camera frame exceeded maximum allowed size"
+            self.release()
+            self._schedule_backoff()
+            logger.warning(
+                "Dropped oversized camera frame",
+                extra={
+                    "source_type": self.source_type,
+                    "url": self.masked_url,
+                    "frame_bytes": int(frame.nbytes),
+                    "frame_pixels": frame_pixels,
+                },
+            )
             return None
 
         self._reconnect_attempts = 0
@@ -216,6 +254,15 @@ class USBCameraProvider(BaseCameraProvider):
                 extra={"device_index": self.device_index},
             )
             return True
+        except CameraValidationError as exc:
+            self._connected = False
+            self._last_error = str(exc)
+            self._schedule_backoff()
+            logger.warning(
+                "IP camera blocked by SSRF/redirect check",
+                extra={"source_type": self.source_type, "url": self.masked_url},
+            )
+            return False
         except Exception as exc:
             self._connected = False
             self._last_error = str(exc)

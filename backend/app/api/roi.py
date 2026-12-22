@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.rate_limit import limiter
+from app.core.security import require_api_token
 from app.schemas.parking import SpotCode
 from app.schemas.roi import FrameResolutionOut, ROIStateResponse, ROIUpdateRequest
 from app.services.camera.stream_manager import StreamManager
@@ -73,6 +74,7 @@ async def get_rois(request: Request) -> ROIStateResponse:
 async def update_rois(
     request: Request,
     payload: ROIUpdateRequest,
+    _token: str = Depends(require_api_token),
     db: Session = Depends(get_db),
 ) -> ROIStateResponse:
     """Validate, persist to DB, and immediately apply new ROI polygons to detector."""
@@ -103,6 +105,7 @@ async def update_rois(
 @limiter.limit("20/minute")
 async def reset_rois(
     request: Request,
+    _token: str = Depends(require_api_token),
     db: Session = Depends(get_db),
 ) -> ROIStateResponse:
     """Reset all P1..P4 ROI polygons to the default 4-bay grid and persist to DB."""

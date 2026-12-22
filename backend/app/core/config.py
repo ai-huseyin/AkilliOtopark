@@ -50,12 +50,15 @@ class Settings(BaseSettings):
     app_name: str = "AI-PARK"
     app_host: str = "127.0.0.1"
     app_port: int = Field(default=8000, ge=1, le=65535)
+    debug: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
-    # Security
+    # Security & Concurrency Limits
     secret_key: str = ""
     api_token: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    max_mjpeg_connections: int = Field(default=5, ge=1, le=50)
+    max_ws_connections: int = Field(default=20, ge=1, le=200)
 
     # Database
     database_url: str = "sqlite:///./data/aipark.db"

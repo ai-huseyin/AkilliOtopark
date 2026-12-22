@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 from pathlib import Path
+import tempfile
 import threading
 from typing import Iterable, Sequence
 
@@ -163,18 +165,74 @@ class ROIManager:
             for code in PARKING_SLOTS
         }
 
-    def save_to_json(self, file_path: str | Path) -> Path:
-        """Persist current ROIs to a JSON file."""
-        path = Path(file_path)
+    @staticmethod
+    def _validate_json_path(
+        file_path: str | Path,
+        *,
+        base_dir: str | Path | None = None,
+    ) -> Path:
+        """Prevent path traversal ('..') and enforce optional base directory containment."""
+        raw_path = Path(file_path)
+        if ".." in raw_path.parts:
+            raise ValueError(f"Path traversal ('..') is not allowed in ROI path: {file_path}")
+
+        if base_dir is not None:
+            resolved_base = Path(base_dir).resolve()
+            candidate = raw_path if raw_path.is_absolute() else resolved_base / raw_path
+            resolved = candidate.resolve()
+            if not resolved.is_relative_to(resolved_base):
+                raise ValueError(
+                    f"ROI path '{file_path}' escapes allowed directory '{resolved_base}'."
+                )
+            return resolved
+
+        if not raw_path.is_absolute():
+            default_data_dir = (Path(__file__).resolve().parents[4] / "data").resolve()
+            resolved = (default_data_dir / raw_path).resolve()
+            if not resolved.is_relative_to(default_data_dir):
+                raise ValueError(f"ROI path '{file_path}' escapes data directory.")
+            return resolved
+
+        return raw_path.resolve()
+
+    def save_to_json(
+        self,
+        file_path: str | Path,
+        *,
+        base_dir: str | Path | None = None,
+    ) -> Path:
+        """Persist current ROIs to a JSON file atomically with path traversal protection."""
+        path = self._validate_json_path(file_path, base_dir=base_dir)
         path.parent.mkdir(parents=True, exist_ok=True)
-        data = self.get_all_rois()
-        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        payload = json.dumps(self.get_all_rois(), indent=2)
+
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=".roi_tmp_",
+            suffix=".json",
+            dir=str(path.parent),
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as tmp_file:
+                tmp_file.write(payload)
+                tmp_file.flush()
+                os.fsync(tmp_file.fileno())
+            os.replace(tmp_name, path)
+        except Exception:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+            raise
+
         logger.info("Saved ROI configuration to JSON", extra={"path": str(path)})
         return path
 
-    def load_from_json(self, file_path: str | Path) -> dict[str, Polygon2D]:
-        """Load and validate ROIs from a JSON file."""
-        path = Path(file_path)
+    def load_from_json(
+        self,
+        file_path: str | Path,
+        *,
+        base_dir: str | Path | None = None,
+    ) -> dict[str, Polygon2D]:
+        """Load and validate ROIs from a JSON file with path traversal protection."""
+        path = self._validate_json_path(file_path, base_dir=base_dir)
         raw = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
             raise ValueError("ROI JSON file must contain an object mapping spot codes to polygons.")

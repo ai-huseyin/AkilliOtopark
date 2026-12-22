@@ -182,13 +182,16 @@ def test_classify_density_thresholds() -> None:
 
 def test_analytics_predict_and_retrain_endpoints() -> None:
     """GET /api/analytics/predict and POST /api/analytics/predict/retrain work end-to-end."""
+    from app.core.config import get_settings
+
+    headers = {"Authorization": f"Bearer {get_settings().api_token}"}
     with TestClient(app) as client:
         predict_resp = client.get("/api/analytics/predict")
         assert predict_resp.status_code == 200
         pred_model = PredictionResponse.model_validate(predict_resp.json())
         assert len(pred_model.predictions) == 2
 
-        retrain_resp = client.post("/api/analytics/predict/retrain")
+        retrain_resp = client.post("/api/analytics/predict/retrain", headers=headers)
         assert retrain_resp.status_code == 200
         retrain_model = RetrainResponse.model_validate(retrain_resp.json())
         assert retrain_model.status == "ok"

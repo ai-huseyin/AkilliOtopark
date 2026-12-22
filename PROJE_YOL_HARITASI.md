@@ -50,6 +50,7 @@ Bu belge, **AI-PARK** projesinin sıfırdan üretime hazır (production-grade) h
 - [x] **Faz 12:** [Bildirim Merkezi ve Otomatik Olay Kuralları Motoru](docs/fazlar/faz-12.md)
 - [x] **Faz 13:** [Profil, Sistem Ayarları, Tema ve Kamera Yönetim Paneli](docs/fazlar/faz-13.md)
 - [x] **Faz 14:** [Güvenlik Denetimi, Performans Testi, Demo Modu ve Dokümantasyon](docs/fazlar/faz-14.md)
+- [x] **Faz 15:** [Derinlemesine Güvenlik Sertleştirme ve Güvenlik Testleri](docs/fazlar/faz-15.md)
 
 ---
 

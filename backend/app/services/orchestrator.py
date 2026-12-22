@@ -41,6 +41,7 @@ from app.services.hardware.arduino_bridge import (
     BaseHardwareBridge,
     SimulatedArduinoBridge,
     create_hardware_bridge,
+    list_serial_ports,
 )
 from app.services.notifications import NotificationRulesEngine
 from app.services.vision.detector import (
@@ -59,11 +60,19 @@ class TelemetryConnectionManager:
         self._connections: set[WebSocket] = set()
         self._lock = asyncio.Lock()
 
-    async def connect(self, websocket: WebSocket) -> None:
-        """Accept and register an authenticated WebSocket client."""
-        await websocket.accept()
+    async def connect(
+        self,
+        websocket: WebSocket,
+        *,
+        max_connections: int = 20,
+    ) -> bool:
+        """Accept and register an authenticated WebSocket client within connection limit."""
         async with self._lock:
+            if len(self._connections) >= max_connections:
+                return False
+            await websocket.accept()
             self._connections.add(websocket)
+            return True
 
     async def disconnect(self, websocket: WebSocket) -> None:
         """Unregister a disconnected WebSocket client."""
@@ -677,7 +686,18 @@ class ParkingOrchestrator:
     ) -> HardwareConfigureResponse:
         """Validate, persist, and dynamically reconfigure hardware bridge."""
         clean_port = (port or "").strip()
-        if mode == "serial" and not clean_port:
+        if mode == "serial":
+            if not clean_port:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Seri mod için geçerli bir port adı gereklidir.",
+                )
+            available_ports = {item["device"] for item in list_serial_ports()}
+            if clean_port not in available_ports:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"Seçilen seri port sistemde bulunamadı: {clean_port}",
+                )
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Gerçek Arduino modu için geçerli bir seri port seçilmelidir.",

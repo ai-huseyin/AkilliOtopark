@@ -110,6 +110,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
+    debug=settings.debug and settings.app_env != "production",
     docs_url="/api/docs" if settings.app_env != "production" else None,
     redoc_url="/api/redoc" if settings.app_env != "production" else None,
     lifespan=lifespan,
